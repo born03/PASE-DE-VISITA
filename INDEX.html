@@ -1,0 +1,2671 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>ONCOLOGÍA • PASE DE VISITA</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- JSZip para lectura local de archivos .DOCX -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- PDF.js para lectura local de archivos .PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8f5fa;
+      color: #0f172a;
+      text-transform: uppercase;
+      overscroll-behavior: none;
+    }
+    input, textarea, select {
+      text-transform: uppercase;
+    }
+    .no-upper {
+      text-transform: none !important;
+    }
+    .btn-touch {
+      min-height: 40px;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .btn-touch-lg {
+      min-height: 44px;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .scroll-touch {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeIn 0.15s ease-out forwards;
+    }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    .animate-drawer {
+      animation: slideInRight 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="h-dvh overflow-hidden flex flex-col bg-[#f8f5fa]">
+
+  <!-- ===================================================================== -->
+  <!-- BARRA SUPERIOR ULTRA DELGADA (48PX) — MÁXIMO ESPACIO PARA EL PACIENTE -->
+  <!-- ===================================================================== -->
+  <header class="h-12 shrink-0 z-30 bg-white border-b border-rose-200/80 px-3 sm:px-4 flex items-center justify-between gap-2 shadow-xs">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500 to-fuchsia-600 text-white flex items-center justify-center font-black text-[10px] shrink-0">
+        ONC
+      </div>
+      <h1 class="text-xs sm:text-sm font-black tracking-tight text-slate-900 truncate">
+        ONCOLOGÍA • PASE DE VISITA
+      </h1>
+      <span id="todayHeaderBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-900 border border-rose-200 text-[10px] font-black shrink-0">
+        29-DIC-26
+      </span>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnTogglePendingView" type="button" class="h-9 px-3 rounded-xl text-[11px] font-black border transition flex items-center gap-1.5 active:scale-[0.98]">
+        <span>📌 PENDIENTES</span>
+        <span id="globalPendingBadge" class="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none">0</span>
+      </button>
+      <button id="btnOpenMenu" type="button" class="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-[11px] font-black transition flex items-center gap-1.5">
+        <span>☰</span>
+        <span>MENÚ</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- CUERPO PRINCIPAL: MAESTRO-DETALLE PANTALLA COMPLETA (iPadOS)          -->
+  <!-- ===================================================================== -->
+  <div class="flex-1 min-h-0 flex overflow-hidden relative">
+
+    <!-- VISTA PRINCIPAL: MAESTRO-DETALLE -->
+    <div id="roundsWorkspace" class="flex-1 min-h-0 flex w-full">
+
+      <!-- COLUMNA IZQUIERDA ANGOSTA Y LIMPIA (SCROLL INDEPENDIENTE) -->
+      <aside id="bedListPane" class="w-full lg:w-[290px] xl:w-[320px] shrink-0 bg-white border-r border-rose-200/80 flex flex-col min-h-0">
+        <!-- Buscador + 3 filtros compactos -->
+        <div class="p-2.5 border-b border-rose-100 bg-rose-50/40 flex flex-col gap-2 shrink-0">
+          <div class="relative">
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="BUSCAR CAMA, NOMBRE, DX O QT..."
+              class="w-full h-9 pl-8 pr-8 rounded-xl bg-white border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-100 outline-none text-[11px] font-bold transition"
+            />
+            <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
+            <button id="btnClearSearch" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-black">✕</button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1">
+            <button type="button" data-quick-filter="TODOS" class="qf-btn h-8 rounded-lg text-[10px] font-black border transition">
+              TODOS (<span id="cntAll">0</span>)
+            </button>
+            <button type="button" data-quick-filter="HOY" class="qf-btn h-8 rounded-lg text-[10px] font-black border transition">
+              HOY (<span id="cntToday">0</span>)
+            </button>
+            <button type="button" data-quick-filter="PENDIENTES" class="qf-btn h-8 rounded-lg text-[10px] font-black border transition">
+              PEND (<span id="cntWithPend">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <!-- Lista de camas -->
+        <div id="bedListScroll" class="flex-1 overflow-y-auto scroll-touch p-2 flex flex-col gap-1.5"></div>
+      </aside>
+
+      <!-- PANEL DERECHO AMPLIO 100% ENFOCADO EN EL PACIENTE -->
+      <section id="detailPane" class="hidden lg:flex flex-1 min-w-0 min-h-0 flex-col bg-[#f8f5fa]">
+        <!-- Barra móvil/vertical para volver a la lista -->
+        <div class="lg:hidden shrink-0 px-3 py-1.5 bg-white border-b border-rose-200 flex items-center justify-between">
+          <button id="btnBackToList" type="button" class="h-9 px-3 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 text-[11px] font-black flex items-center gap-1.5">
+            <span>◀</span>
+            <span>CAMAS</span>
+          </button>
+          <span id="mobileBedIndicator" class="text-xs font-black text-slate-700">CAMA --</span>
+        </div>
+
+        <!-- Contenido scrolleable del paciente -->
+        <div id="detailScroll" class="flex-1 overflow-y-auto scroll-touch p-3 sm:p-4 lg:p-5"></div>
+
+        <!-- BARRA INFERIOR DELGADA PARA PULGARES (SOLO NAVEGACIÓN DE CAMAS) -->
+        <div id="thumbBar" class="shrink-0 bg-white/95 backdrop-blur border-t border-rose-200 px-3 sm:px-5 py-2 shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
+          <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <button id="btnPrevBed" type="button" class="btn-touch px-3.5 sm:px-5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] disabled:opacity-35 text-slate-900 border border-slate-300 text-xs font-black transition flex items-center gap-1.5">
+              <span>◀</span>
+              <span>CAMA ANTERIOR</span>
+            </button>
+
+            <span id="thumbBedCounter" class="text-xs sm:text-sm font-black text-slate-800 text-center truncate">
+              CAMA -- (0 DE 0)
+            </span>
+
+            <button id="btnNextBed" type="button" class="btn-touch px-3.5 sm:px-5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-35 text-white text-xs font-black transition flex items-center gap-1.5">
+              <span>SIGUIENTE CAMA</span>
+              <span>▶</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- VISTA ALTERNATIVA: APARTADO GLOBAL DE PENDIENTES -->
+    <section id="pendingWorkspace" class="hidden flex-1 min-h-0 overflow-y-auto scroll-touch p-3 sm:p-5">
+      <div class="max-w-5xl mx-auto flex flex-col gap-4">
+        <div class="bg-white rounded-2xl border border-amber-300 shadow-sm p-4 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-black text-amber-950">📌 PENDIENTES GLOBALES • ONCOLOGÍA</h2>
+              <p class="text-[11px] font-bold text-amber-800">AGREGA, MARCA COMO LISTOS O ELIMINA PENDIENTES DE CUALQUIER CAMA</p>
+            </div>
+            <button id="btnClosePendingView" type="button" class="btn-touch px-4 rounded-xl bg-slate-900 text-white text-xs font-black">
+              ◀ VOLVER AL PASE
+            </button>
+          </div>
+
+          <form id="addGlobalPendingForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <select id="globalPendingPatientSelect" required class="sm:col-span-4 h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 outline-none text-xs font-black">
+              <option value="">SELECCIONA CAMA...</option>
+            </select>
+            <input id="globalPendingInput" type="text" required placeholder="ESCRIBE EL PENDIENTE (ENTER PARA AGREGAR)..." class="sm:col-span-6 h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 outline-none text-xs font-bold" />
+            <button type="submit" class="sm:col-span-2 btn-touch rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm transition">
+              + AGREGAR
+            </button>
+          </form>
+        </div>
+
+        <div id="globalPendingList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL LATERAL DESLIZABLE (DRAWER) — ☰ MENÚ DE HERRAMIENTAS            -->
+  <!-- ===================================================================== -->
+  <div id="menuDrawerOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex justify-end">
+    <div id="menuDrawer" class="w-full max-w-xs sm:max-w-sm bg-white h-full shadow-2xl border-l border-rose-200 flex flex-col animate-drawer">
+      <div class="px-4 py-3.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-black text-rose-950">MENÚ • ONCOLOGÍA</h2>
+          <p id="drawerClock" class="text-[11px] font-bold text-rose-700 mt-0.5">--</p>
+        </div>
+        <button id="btnCloseMenu" type="button" class="w-10 h-10 rounded-xl bg-white border border-rose-200 text-slate-800 font-black">✕</button>
+      </div>
+
+      <div class="p-4 flex-1 overflow-y-auto scroll-touch flex flex-col gap-2.5">
+        <!-- Estado de sincronización -->
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+          <span class="text-[11px] font-black text-slate-600">ESTADO DE DATOS</span>
+          <span id="syncBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            MODO LOCAL
+          </span>
+        </div>
+
+        <button id="btnOpenImport" type="button" class="btn-touch-lg w-full px-4 rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white text-xs font-black shadow-sm transition flex items-center justify-between">
+          <span>⬆ IMPORTAR DOCS (.PDF / .DOCX / .JSON)</span>
+          <span>▶</span>
+        </button>
+
+        <button id="btnNewPatient" type="button" class="btn-touch-lg w-full px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs font-black shadow-sm transition flex items-center justify-between">
+          <span>+ AGREGAR CAMA (220–245)</span>
+          <span>▶</span>
+        </button>
+
+        <button id="btnExportJson" type="button" class="btn-touch-lg w-full px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:scale-[0.98] text-emerald-900 border border-emerald-300 text-xs font-black transition flex items-center justify-between">
+          <span>⬇ EXPORTAR RESPALDO JSON</span>
+          <span>▶</span>
+        </button>
+
+        <button id="btnOpenConfig" type="button" class="btn-touch-lg w-full px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-800 border border-slate-300 text-xs font-black transition flex items-center justify-between">
+          <span>⚙ CONFIGURAR FIREBASE</span>
+          <span>▶</span>
+        </button>
+
+        <div class="pt-3 mt-auto border-t border-slate-200">
+          <button id="btnResetAll" type="button" class="btn-touch-lg w-full px-4 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-800 border border-rose-300 text-xs font-black transition flex items-center justify-center gap-2">
+            <span>🗑</span>
+            <span>REINICIAR TODO</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: EDITAR DOSIS DE QUIMIOTERAPIA (INTERACTIVO PARA iPAD)           -->
+  <!-- ===================================================================== -->
+  <div id="doseModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-2xl border border-purple-200 w-full max-w-md overflow-hidden animate-fade">
+      <div class="px-5 py-3.5 bg-purple-50 border-b border-purple-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-black text-purple-950">ESTADO DE DOSIS QT</h3>
+          <p id="doseModalSubtitle" class="text-[11px] font-bold text-purple-800 truncate max-w-[260px]">--</p>
+        </div>
+        <button id="btnCloseDoseModal" type="button" class="w-10 h-10 rounded-xl bg-white border border-purple-200 text-slate-800 font-black">✕</button>
+      </div>
+      <form id="doseForm" class="p-5 flex flex-col gap-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="doseDateInput" class="block text-[10px] font-black text-slate-600 mb-1">FECHA (DD-MMM-AA)</label>
+            <input id="doseDateInput" type="text" required placeholder="29-DIC-26" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 font-black text-xs" />
+          </div>
+          <div>
+            <label for="doseTimeInput" class="block text-[10px] font-black text-slate-600 mb-1">HORA / TURNO (24H)</label>
+            <input id="doseTimeInput" type="text" placeholder="12:05 O MAT" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 font-black text-xs" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-black text-slate-600 mb-1.5">ESTADO DE LA DOSIS</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-dose-status="ADMINISTRADA" class="dose-st-btn btn-touch rounded-xl border text-[11px] font-black">✓ ADMIN</button>
+            <button type="button" data-dose-status="PENDIENTE" class="dose-st-btn btn-touch rounded-xl border text-[11px] font-black">⏳ PEND</button>
+            <button type="button" data-dose-status="SUSPENDIDA" class="dose-st-btn btn-touch rounded-xl border text-[11px] font-black">✕ SUSP</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="doseNoteInput" class="block text-[10px] font-black text-slate-600 mb-1">INCIDENCIA / COMENTARIO (OPCIONAL)</label>
+          <input id="doseNoteInput" type="text" placeholder="EJ: SUSP POR TROMBOCITOPENIA" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 font-bold text-xs" />
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+          <button id="btnNowTimeDose" type="button" class="btn-touch px-3 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-300 text-[11px] font-black">
+            🕒 HORA ACTUAL
+          </button>
+          <button type="submit" class="btn-touch px-5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-sm">
+            GUARDAR DOSIS
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CREAR / EDITAR PACIENTE COMPLETO                                -->
+  <!-- ===================================================================== -->
+  <div id="patientModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-rose-200 w-full max-w-4xl max-h-[94dvh] flex flex-col animate-fade overflow-hidden">
+      <div class="px-5 py-3.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="patientModalTitle" class="text-base font-black text-rose-950">EDITAR PACIENTE • ONCOLOGÍA</h2>
+          <p class="text-[11px] font-bold text-rose-800">CAMAS 220–245 • FICHA COMPLETA</p>
+        </div>
+        <button id="btnClosePatientModal" type="button" class="w-10 h-10 rounded-xl bg-white border border-rose-200 text-slate-800 font-black">✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto scroll-touch flex-1">
+        <form id="patientForm" class="flex flex-col gap-4">
+          <input type="hidden" id="patientId" />
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="inputBed" class="block text-[10px] font-black text-slate-600 mb-1">CAMA (220–245) *</label>
+              <input id="inputBed" type="text" required placeholder="226" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 font-black text-sm" />
+            </div>
+            <div>
+              <label for="inputAdmission" class="block text-[10px] font-black text-slate-600 mb-1">INGRESO (DD-MMM-AA)</label>
+              <input id="inputAdmission" type="text" placeholder="27-DIC-26" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label for="inputSc" class="block text-[10px] font-black text-slate-600 mb-1">SC (M²)</label>
+              <input id="inputSc" type="text" placeholder="0.74" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label for="inputName" class="block text-[10px] font-black text-slate-600 mb-1">NOMBRE COMPLETO *</label>
+              <input id="inputName" type="text" required placeholder="NOMBRE Y APELLIDOS" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-sm font-black" />
+            </div>
+            <div>
+              <label for="inputAge" class="block text-[10px] font-black text-slate-600 mb-1">EDAD</label>
+              <input id="inputAge" type="text" placeholder="4 AÑOS 1 MES" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="inputDiagnosis" class="block text-[10px] font-black text-slate-600 mb-1">DIAGNÓSTICO (DX) *</label>
+              <input id="inputDiagnosis" type="text" required placeholder="LEUCEMIA LINFOBLÁSTICA AGUDA" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold" />
+            </div>
+            <div>
+              <label for="inputDoctor" class="block text-[10px] font-black text-slate-600 mb-1">MÉDICO TRATANTE</label>
+              <input id="inputDoctor" type="text" placeholder="DRA. SHEILA VEGA" class="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold" />
+            </div>
+          </div>
+
+          <div class="bg-purple-50 border border-purple-200 rounded-2xl p-3">
+            <label for="inputChemoRaw" class="block text-[11px] font-black text-purple-950 mb-1">
+              QUIMIOTERAPIA Y COADYUVANTES (UNA LÍNEA POR ESQUEMA — FORMATO: FÁRMACO | OBS: ... | DOSIS: 29-DIC-26 12:05, 30-DIC-26 --)
+            </label>
+            <textarea id="inputChemoRaw" rows="5" class="w-full p-2.5 rounded-xl bg-white border border-purple-300 text-xs font-semibold leading-relaxed"></textarea>
+          </div>
+
+          <div class="bg-sky-50 border border-sky-200 rounded-2xl p-3">
+            <label for="inputMedsRaw" class="block text-[11px] font-black text-sky-950 mb-1">
+              MEDICAMENTOS Y HORARIOS (UNO POR LÍNEA)
+            </label>
+            <textarea id="inputMedsRaw" rows="4" class="w-full p-2.5 rounded-xl bg-white border border-sky-300 text-xs font-semibold leading-relaxed"></textarea>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3">
+            <label for="inputObservations" class="block text-[11px] font-black text-amber-950 mb-1">
+              OBSERVACIONES / DILUCIONES / RESTRICCIÓN DE LÍQUIDOS
+            </label>
+            <textarea id="inputObservations" rows="2" class="w-full p-2.5 rounded-xl bg-white border border-amber-300 text-xs font-semibold"></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <button id="btnDeletePatient" type="button" class="hidden btn-touch px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-black">
+              🗑 ELIMINAR CAMA
+            </button>
+            <div class="flex items-center gap-2 ml-auto">
+              <button id="btnCancelPatient" type="button" class="btn-touch px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black">CANCELAR</button>
+              <button type="submit" class="btn-touch px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-black shadow-sm">💾 GUARDAR</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: IMPORTADOR 100% LOCAL Y PRIVADO (.PDF / .DOCX / .JSON / TEXTO) -->
+  <!-- ===================================================================== -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-purple-200 w-full max-w-4xl max-h-[94dvh] flex flex-col animate-fade overflow-hidden">
+      <div class="px-5 py-3.5 bg-purple-50 border-b border-purple-200 flex items-center justify-between shrink-0">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-base font-black text-purple-950">IMPORTAR DOCUMENTOS • ONCOLOGÍA</h2>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black">
+              🔒 100% LOCAL Y PRIVADO
+            </span>
+          </div>
+          <p class="text-[11px] font-bold text-purple-800 mt-0.5">PROCESAMIENTO EXCLUSIVO EN TU DISPOSITIVO SIN INTERNET</p>
+        </div>
+        <button id="btnCloseImport" type="button" class="w-10 h-10 rounded-xl bg-white border border-purple-200 text-slate-800 font-black">✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto scroll-touch flex-1 flex flex-col gap-4">
+        <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          <button type="button" data-import-tab="pdf" class="import-tab-btn btn-touch px-3.5 rounded-xl text-xs font-black bg-purple-600 text-white">1. .PDF (KARDEX QT)</button>
+          <button type="button" data-import-tab="docx" class="import-tab-btn btn-touch px-3.5 rounded-xl text-xs font-black bg-slate-100 text-slate-700">2. .DOCX (ENTREGA)</button>
+          <button type="button" data-import-tab="json" class="import-tab-btn btn-touch px-3.5 rounded-xl text-xs font-black bg-slate-100 text-slate-700">3. .JSON (RESPALDO)</button>
+          <button type="button" data-import-tab="text" class="import-tab-btn btn-touch px-3.5 rounded-xl text-xs font-black bg-slate-100 text-slate-700">4. PEGAR TEXTO</button>
+        </div>
+
+        <!-- TAB PDF -->
+        <div id="tabPdf" class="import-tab-panel">
+          <label class="block border-2 border-dashed border-purple-300 bg-purple-50/50 hover:bg-purple-50 rounded-2xl p-6 text-center cursor-pointer transition">
+            <input id="pdfFileInput" type="file" accept=".pdf" class="hidden" />
+            <p class="text-3xl mb-1">📑</p>
+            <p class="text-sm font-black text-purple-950">TOCA PARA SELECCIONAR TU KARDEX QT (.PDF)</p>
+            <p class="text-xs font-bold text-purple-700 mt-1">DETECTA DOSIS ADMINISTRADAS (HORA/TURNO), PENDIENTES (--) Y SUSPENDIDAS</p>
+          </label>
+        </div>
+
+        <!-- TAB DOCX -->
+        <div id="tabDocx" class="import-tab-panel hidden">
+          <label class="block border-2 border-dashed border-rose-300 bg-rose-50/50 hover:bg-rose-50 rounded-2xl p-6 text-center cursor-pointer transition">
+            <input id="docxFileInput" type="file" accept=".docx" class="hidden" />
+            <p class="text-3xl mb-1">📄</p>
+            <p class="text-sm font-black text-rose-950">TOCA PARA SELECCIONAR TU ENTREGA DE GUARDIA (.DOCX)</p>
+            <p class="text-xs font-bold text-rose-700 mt-1">EXTRAE CAMAS, MEDICAMENTOS/HORARIOS, OBSERVACIONES, DILUCIONES Y PENDIENTES</p>
+          </label>
+        </div>
+
+        <!-- TAB JSON -->
+        <div id="tabJson" class="import-tab-panel hidden">
+          <label class="block border-2 border-dashed border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 rounded-2xl p-6 text-center cursor-pointer transition">
+            <input id="jsonFileInput" type="file" accept=".json" class="hidden" />
+            <p class="text-3xl mb-1">📦</p>
+            <p class="text-sm font-black text-emerald-950">TOCA PARA CARGAR UN RESPALDO (.JSON)</p>
+            <p class="text-xs font-bold text-emerald-700 mt-1">CARGA EXACTA DE TODAS LAS CAMAS, DOSIS, NOTAS Y PENDIENTES</p>
+          </label>
+        </div>
+
+        <!-- TAB TEXTO -->
+        <div id="tabText" class="import-tab-panel hidden flex flex-col gap-3">
+          <textarea id="rawTextInput" rows="6" placeholder="PEGA AQUÍ EL TEXTO DEL KARDEX O ENTREGA..." class="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-semibold"></textarea>
+          <button id="btnParseRawText" type="button" class="btn-touch self-end px-5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black">ANALIZAR TEXTO</button>
+        </div>
+
+        <div id="importStatus" class="hidden p-3 rounded-xl border text-xs font-black"></div>
+
+        <!-- VISTA PREVIA -->
+        <div id="importPreviewSection" class="hidden flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-black text-slate-900">VISTA PREVIA (<span id="importCount">0</span> PACIENTES)</h3>
+            <div class="flex gap-2">
+              <button id="btnSelectAllImport" type="button" class="btn-touch px-3 rounded-xl bg-slate-100 text-xs font-black">MARCAR TODOS</button>
+              <button id="btnUnselectAllImport" type="button" class="btn-touch px-3 rounded-xl bg-slate-100 text-xs font-black">DESMARCAR</button>
+            </div>
+          </div>
+          <div id="importPreviewList" class="flex flex-col gap-2 max-h-72 overflow-y-auto scroll-touch pr-1"></div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+            <button id="btnCancelImport" type="button" class="btn-touch px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-black">CANCELAR</button>
+            <button id="btnApplyImport" type="button" class="btn-touch px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm">
+              ✓ FUSIONAR E IMPORTAR
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CONEXIÓN FIREBASE FIRESTORE                                     -->
+  <!-- ===================================================================== -->
+  <div id="configModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl animate-fade overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-black text-slate-900">CONEXIÓN FIREBASE FIRESTORE</h2>
+          <p class="text-[11px] font-bold text-slate-500">SINCRONIZA EN TIEMPO REAL ENTRE iPAD Y COMPUTADORA</p>
+        </div>
+        <button id="btnCloseConfig" type="button" class="w-10 h-10 rounded-xl bg-slate-200 text-slate-800 font-black">✕</button>
+      </div>
+      <form id="configForm" class="p-5 flex flex-col gap-3">
+        <textarea id="firebaseConfigInput" rows="8" class="no-upper w-full p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-xs border border-slate-700 outline-none" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <button id="btnUseLocalMode" type="button" class="btn-touch px-3.5 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">USAR MODO LOCAL</button>
+          <div class="flex gap-2">
+            <button id="btnCancelConfig" type="button" class="btn-touch px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-black">CERRAR</button>
+            <button type="submit" class="btn-touch px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black">CONECTAR</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CONFIRMACIÓN PERSONALIZADO (SIN ALERT/CONFIRM NATIVO)        -->
+  <!-- ===================================================================== -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 animate-fade">
+      <h3 id="confirmTitle" class="text-sm font-black text-slate-900">¿CONFIRMAR?</h3>
+      <p id="confirmMessage" class="text-xs font-bold text-slate-600 mt-1.5"></p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button id="btnConfirmCancel" type="button" class="btn-touch px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-black">CANCELAR</button>
+        <button id="btnConfirmOk" type="button" class="btn-touch px-4 rounded-xl bg-rose-600 text-white text-xs font-black">CONFIRMAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastContainer" class="fixed bottom-16 right-4 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script type="module">
+    import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, getDocs, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    const STORAGE_KEY = "PASE_VISITA_ONCO_IPAD_V5";
+    const CONFIG_KEY = "PASE_VISITA_ONCO_FB_CONFIG";
+    const FIRESTORE_COLLECTION = "pase_visita_oncologia";
+    const MONTHS_ES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+
+    function toUpper(val) {
+      return String(val || "").trim().toUpperCase();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatDate(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return "--";
+      return String(d.getDate()).padStart(2, "0") + "-" + MONTHS_ES[d.getMonth()] + "-" + String(d.getFullYear()).slice(-2);
+    }
+
+    function formatTime24(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return "00:00";
+      return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+
+    function formatDateTime(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return "--";
+      return formatDate(d) + " " + formatTime24(d);
+    }
+
+    function getTodayStr() {
+      return formatDate(new Date());
+    }
+
+    function normalizePdfText(str) {
+      return String(str || "")
+        .replace(/\r/g, "")
+        .replace(/[\u0391\u0395\u0397\u0399\u039C\u039D\u039F\u03A4]/g, (ch) => ({
+          "\u0391": "A", "\u0395": "E", "\u0397": "H", "\u0399": "I",
+          "\u039C": "M", "\u039D": "N", "\u039F": "O", "\u03A4": "T"
+        }[ch] || ch));
+    }
+
+    // Normaliza un medicamento (string o objeto) a estructura { id, text, notes: [] }
+    function normalizeMedItem(m, idx = 0) {
+      if (typeof m === "string") {
+        return { id: "M-" + Date.now() + "-" + idx + "-" + Math.floor(Math.random() * 999), text: toUpper(m), notes: [] };
+      }
+      return {
+        id: m.id || ("M-" + Date.now() + "-" + idx + "-" + Math.floor(Math.random() * 999)),
+        text: toUpper(m.text || ""),
+        notes: Array.isArray(m.notes) ? m.notes : []
+      };
+    }
+
+    // Normaliza un paciente completo asegurando estructura de meds, chemo.notes y obsNotes
+    function normalizePatientRecord(p) {
+      return {
+        id: p.id || ("ONC-" + Date.now()),
+        bed: toUpper(p.bed || ""),
+        name: toUpper(p.name || ""),
+        age: toUpper(p.age || ""),
+        sc: toUpper(p.sc || ""),
+        diagnosis: toUpper(p.diagnosis || ""),
+        doctor: toUpper(p.doctor || ""),
+        admission: toUpper(p.admission || ""),
+        chemo: (Array.isArray(p.chemo) ? p.chemo : []).map((c, idx) => ({
+          id: c.id || ("C-" + Date.now() + "-" + idx + "-" + Math.floor(Math.random() * 999)),
+          scheme: toUpper(c.scheme || ""),
+          obs: toUpper(c.obs || ""),
+          isCoadyuvante: Boolean(c.isCoadyuvante || /TERAPIA\s+INTRATECAL/i.test(c.scheme || "")),
+          doses: Array.isArray(c.doses) ? c.doses : [],
+          notes: Array.isArray(c.notes) ? c.notes : []
+        })),
+        meds: (Array.isArray(p.meds) ? p.meds : []).map((m, idx) => normalizeMedItem(m, idx)).filter((m) => m.text),
+        observations: toUpper(p.observations || ""),
+        obsNotes: Array.isArray(p.obsNotes) ? p.obsNotes : [],
+        pendings: Array.isArray(p.pendings) ? p.pendings : [],
+        notes: Array.isArray(p.notes) ? p.notes : [],
+        updatedAt: p.updatedAt || new Date().toISOString()
+      };
+    }
+
+    // Clasifica una fecha/hora del Kardex en objeto estructurado { id, date, time, status, note }
+    function parseDoseToken(rawToken, idx = 0) {
+      const up = normalizePdfText(toUpper(rawToken)).replace(/\s+/g, " ").trim();
+      const dateMatch = up.match(/\b(\d{2}-[A-Z]{3}-\d{2})\b/);
+      const date = dateMatch ? dateMatch[1] : up;
+      const rest = dateMatch ? up.replace(dateMatch[0], "").trim() : "";
+
+      let status = "PENDIENTE";
+      let time = "";
+      let note = "";
+
+      if (/SUSP|NO\s+SE\s+ADMINISTRO|SOLO\s+AMO|OMITID/i.test(rest)) {
+        status = "SUSPENDIDA";
+        note = rest.replace(/^[-–]+\s*/, "").trim();
+      } else {
+        const timeMatch = rest.match(/(\d{1,2}[:\-]\d{2}|\d{1,2}\s*(?:HRS?|H)\b|\bMAT\b|\bVESP\b|\bNOCT\b)/i);
+        if (timeMatch) {
+          status = "ADMINISTRADA";
+          time = timeMatch[1].replace(/^(\d{1,2})-(\d{2})$/, "$1:$2").replace(/\s+/g, " ").trim();
+        }
+      }
+      return { id: "D-" + Date.now() + "-" + idx + "-" + Math.floor(Math.random() * 999), date, time, status, note };
+    }
+
+    // =========================================================================
+    // 6 CAMAS REALES PRECARGADAS DE ONCOLOGÍA (CON NOTAS DE EJEMPLO EN QT/MEDS)
+    // =========================================================================
+    const NOW_ISO = new Date().toISOString();
+
+    const DEFAULT_PATIENTS = [
+      {
+        id: "ONC-226",
+        bed: "226",
+        name: "IRVIN ESPINOZA CAMACHO",
+        age: "4 AÑOS 1 MES",
+        sc: "0.74",
+        diagnosis: "LLA (LEUCEMIA LINFOBLÁSTICA AGUDA)",
+        doctor: "DRA. SHEILA VEGA",
+        admission: "27-DIC-26",
+        chemo: [
+          {
+            id: "C-226-1",
+            scheme: "VINCRISTINA (1.1 MG) / IV / EN BOLO / 5 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-226-1", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: [
+              { id: "CN-226-1", text: "VERIFICAR PERMEABILIDAD DE CATÉTER ANTES DE PASAR BOLO.", timestamp: NOW_ISO }
+            ]
+          }
+        ],
+        meds: [
+          {
+            id: "M-226-1",
+            text: "ONDANSETRÓN 5 MG IV PRN",
+            notes: [
+              { id: "MN-226-1", text: "APLICAR 15 MIN ANTES DE VINCRISTINA SI PRESENTA NÁUSEA.", timestamp: NOW_ISO }
+            ]
+          }
+        ],
+        observations: "",
+        obsNotes: [],
+        pendings: [
+          { id: "P-226-1", text: "APLICAR VINCRISTINA 1.1 MG IV EN BOLO (29-DIC-26)", done: false }
+        ],
+        notes: [
+          { id: "N-226-1", text: "PACIENTE TRANQUILO, TOLERANDO VÍA ORAL. PROGRAMADO PARA VINCRISTINA HOY.", timestamp: NOW_ISO }
+        ],
+        updatedAt: NOW_ISO
+      },
+      {
+        id: "ONC-228",
+        bed: "228",
+        name: "MAILEY VALENTINA URIAS LUGO",
+        age: "7 AÑOS 10 MESES",
+        sc: "0.87",
+        diagnosis: "TUMOR DE WILMS",
+        doctor: "DR. SOSA SAAVEDRA",
+        admission: "28-DIC-26",
+        chemo: [
+          {
+            id: "C-228-1",
+            scheme: "VINCRISTINA (1.5 MG) / IV / EN BOLO / 5 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-228-1", date: "29-DIC-26", time: "12:05", status: "ADMINISTRADA", note: "" },
+              { id: "D-228-2", date: "05-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-228-3", date: "12-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: [
+              { id: "CN-228-1", text: "TOLERADA SIN REACCIONES NI EXTRAVASACIÓN.", timestamp: NOW_ISO }
+            ]
+          },
+          {
+            id: "C-228-2",
+            scheme: "ACTINOMICINA D (1000 MCG) / IV / EN BOLO / 5 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-228-4", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          }
+        ],
+        meds: [
+          { id: "M-228-1", text: "ONDANSETRÓN 4 MG IV C/ 8 H PRN", notes: [] }
+        ],
+        observations: "",
+        obsNotes: [],
+        pendings: [
+          { id: "P-228-1", text: "APLICAR ACTINOMICINA D 1000 MCG IV EN BOLO (29-DIC-26)", done: false }
+        ],
+        notes: [
+          { id: "N-228-1", text: "VINCRISTINA ADMINISTRADA 12:05 SIN EVENTUALIDADES. PENDIENTE ACTINOMICINA D.", timestamp: NOW_ISO }
+        ],
+        updatedAt: NOW_ISO
+      },
+      {
+        id: "ONC-229",
+        bed: "229",
+        name: "IVAN ELISEO IBARRA IBARRA",
+        age: "17 AÑOS 4 MESES",
+        sc: "1.84",
+        diagnosis: "LLA",
+        doctor: "DRA. SHEILA VEGA",
+        admission: "28-DIC-26",
+        chemo: [
+          {
+            id: "C-229-1",
+            scheme: "ETOPOSIDO (276 MG) / IV / EN 1000 ML DE SF 0.9% / 2 HRS",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-229-1", date: "28-DIC-26", time: "12:10", status: "ADMINISTRADA", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-229-2",
+            scheme: "CICLOFOSFAMIDA (550 MG) / IV / EN 250 ML DE SOL. FISIOLOGICA 0.9% / 1 HORA",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-229-2", date: "28-DIC-26", time: "18:25", status: "ADMINISTRADA", note: "" },
+              { id: "D-229-3", date: "29-DIC-26", time: "11:32", status: "ADMINISTRADA", note: "" },
+              { id: "D-229-4", date: "30-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: [
+              { id: "CN-229-1", text: "MANTENER HIPERHIDRATACIÓN Y VIGILAR DIURESIS / HEMATURIA.", timestamp: NOW_ISO }
+            ]
+          },
+          {
+            id: "C-229-3",
+            scheme: "CITARABINA (92 MG) / IV / EN 100 ML DE SOL. FISIOLOGICA 0.9% / 30 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-229-5", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-229-6", date: "01-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          }
+        ],
+        meds: [
+          { id: "M-229-1", text: "ONDANSETRÓN 8 MG IV C/ 8 H", notes: [] }
+        ],
+        observations: "COADYUVANTES PROGRAMADOS PARA 30-DIC-26.",
+        obsNotes: [],
+        pendings: [
+          { id: "P-229-1", text: "VIGILAR BALANCE HÍDRICO POR CICLOFOSFAMIDA", done: false }
+        ],
+        notes: [
+          { id: "N-229-1", text: "CICLOFOSFAMIDA APLICADA 29-DIC-26 11:32 SIN COMPLICACIONES.", timestamp: NOW_ISO }
+        ],
+        updatedAt: NOW_ISO
+      },
+      {
+        id: "ONC-230",
+        bed: "230",
+        name: "RICARDO ULISES LEON MORENO",
+        age: "10 AÑOS 1 MES",
+        sc: "0.24",
+        diagnosis: "LEUCEMIA PROMIELOCITICA AGUDA",
+        doctor: "DRA. SHEILA GPE VEGA ESPINOZA",
+        admission: "28-DIC-26",
+        chemo: [
+          {
+            id: "C-230-1",
+            scheme: "CITARABINA (1000 MG) / IV / EN 250 ML DE SF 0.9% / 2 HRS",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-230-1", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-2", date: "30-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-3", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-4", date: "01-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-230-2",
+            scheme: "DEXRAZOXANO (500 MG) / IV / EN 100 ML DE SOL. GLUCOSADA 5% / 30 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-230-5", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-6", date: "01-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-7", date: "02-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-8", date: "03-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-230-3",
+            scheme: "MITOXANTRONA (12 MG) / IV / EN 100 ML DE SOL. GLUCOSADA 5% / 30 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-230-9", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-10", date: "01-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-11", date: "02-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-12", date: "03-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-230-4",
+            scheme: "TERAPIA INTRATECAL (3 AÑOS O MAS) / IT",
+            obs: "COADYUVANTE",
+            isCoadyuvante: true,
+            doses: [
+              { id: "D-230-13", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-230-14", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          }
+        ],
+        meds: [
+          { id: "M-230-1", text: "ONDANSETRÓN 8 MG IV 16-24-08", notes: [] }
+        ],
+        observations: "",
+        obsNotes: [],
+        pendings: [
+          { id: "P-230-1", text: "CONFIRMAR HORARIO DE TERAPIA INTRATECAL (29-DIC-26)", done: false },
+          { id: "P-230-2", text: "INICIAR CITARABINA 1000 MG IV (29-DIC-26)", done: false }
+        ],
+        notes: [
+          { id: "N-230-1", text: "PENDIENTE INICIO DE CITARABINA Y TERAPIA INTRATECAL HOY.", timestamp: NOW_ISO }
+        ],
+        updatedAt: NOW_ISO
+      },
+      {
+        id: "ONC-235",
+        bed: "235",
+        name: "JESUS CALEB NIEBLAS CERVANTES",
+        age: "3 AÑOS",
+        sc: "0.61",
+        diagnosis: "LLA",
+        doctor: "DR. SOSA",
+        admission: "16-DIC-26",
+        chemo: [
+          {
+            id: "C-235-1",
+            scheme: "VINCRISTINA (0.9 MG) / IV / EN 20 ML DE S.F 0.9% / 5 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-235-1", date: "22-DIC-26", time: "12:00", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-2", date: "29-DIC-26", time: "07:58", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-3", date: "05-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-235-4", date: "12-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-235-2",
+            scheme: "DEXRAZOXANO (150 MG) / IV / EN 100 ML DE S.G 5% / 30 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-235-5", date: "22-DIC-26", time: "16:00", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-6", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-235-3",
+            scheme: "DAUNORRUBICINA (15 MG) / IV / EN 100 ML DE S.G 5% / 60 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-235-7", date: "22-DIC-26", time: "16:30", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-8", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-235-4",
+            scheme: "R-L-ASPARAGINASA (6000 UI) / IM / EN 250 ML DE S.F 0.9% / 2 HRS",
+            obs: "CLOROPIRAMINA 7 MG, HIDROCORTISONA 15 MG",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-235-9", date: "23-DIC-26", time: "11:20", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-10", date: "25-DIC-26", time: "10:40", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-11", date: "27-DIC-26", time: "11:00", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-12", date: "29-DIC-26", time: "12:00", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-13", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-235-14", date: "02-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: [
+              { id: "CN-235-1", text: "PREMEDICACIÓN ADMINISTRADA 30 MIN ANTES SIN DATOS DE ALERGIA.", timestamp: NOW_ISO }
+            ]
+          },
+          {
+            id: "C-235-5",
+            scheme: "TERAPIA INTRATECAL (3 AÑOS O MAS) / IT",
+            obs: "COADYUVANTE",
+            isCoadyuvante: true,
+            doses: [
+              { id: "D-235-15", date: "22-DIC-26", time: "MAT", status: "ADMINISTRADA", note: "" },
+              { id: "D-235-16", date: "30-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-235-17", date: "05-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          }
+        ],
+        meds: [
+          { id: "M-235-1", text: "ONDANSETRÓN 5 MG IV PRN", notes: [] },
+          { id: "M-235-2", text: "PANTOPRAZOL 20 MG IV 10", notes: [] }
+        ],
+        observations: "PREMEDICACIÓN CON CLOROPIRAMINA 7 MG E HIDROCORTISONA 15 MG PREVIO A R-L-ASPARAGINASA.",
+        obsNotes: [],
+        pendings: [
+          { id: "P-235-1", text: "APLICAR DEXRAZOXANO 150 MG Y DAUNORRUBICINA 15 MG (29-DIC-26)", done: false }
+        ],
+        notes: [
+          { id: "N-235-1", text: "VINCRISTINA 07:58 Y R-L-ASPARAGINASA 12:00 ADMINISTRADAS SIN REACCIÓN.", timestamp: NOW_ISO }
+        ],
+        updatedAt: NOW_ISO
+      },
+      {
+        id: "ONC-244",
+        bed: "244",
+        name: "ADRIAN RICARDO ZAMUDIO TEJEDA",
+        age: "9 AÑOS",
+        sc: "1.28",
+        diagnosis: "LLA",
+        doctor: "DR. SOSA",
+        admission: "03-DIC-26",
+        chemo: [
+          {
+            id: "C-244-1",
+            scheme: "VINCRISTINA (1.8 MG) / IV / EN 20 ML DE S.F. 0.9% / 5 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-244-1", date: "08-DIC-26", time: "16:25", status: "ADMINISTRADA", note: "" },
+              { id: "D-244-2", date: "15-DIC-26", time: "19:00", status: "ADMINISTRADA", note: "" },
+              { id: "D-244-3", date: "22-DIC-26", time: "12:00", status: "ADMINISTRADA", note: "" },
+              { id: "D-244-4", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-244-2",
+            scheme: "R-L-ASPARAGINASA (12,000 UI) / IV / EN 250 ML DE SOL. FISIOLOGICA 0.9% / 2 HRS",
+            obs: "PREMEDICACION HIDROCORTISONA 70 MG IV, CLOROPIRAMINA 15 MG IV",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-244-5", date: "29-DIC-26", time: "13:05", status: "ADMINISTRADA", note: "" },
+              { id: "D-244-6", date: "01-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-244-3",
+            scheme: "CICLOFOSFAMIDA (1100 MG) / IV / EN 250 ML DE SOL. FISIOLOGICA 0.9% / 60 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-244-7", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-244-4",
+            scheme: "CITARABINA (83 MG) / IV / EN 100 ML DE SF 0.9% / 60 MIN",
+            obs: "",
+            isCoadyuvante: false,
+            doses: [
+              { id: "D-244-8", date: "30-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-244-9", date: "31-DIC-26", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-244-10", date: "01-ENE-27", time: "", status: "PENDIENTE", note: "" },
+              { id: "D-244-11", date: "02-ENE-27", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          },
+          {
+            id: "C-244-5",
+            scheme: "TERAPIA INTRATECAL (3 AÑOS O MAS) / IT",
+            obs: "COADYUVANTE",
+            isCoadyuvante: true,
+            doses: [
+              { id: "D-244-12", date: "08-DIC-26", time: "MAT", status: "ADMINISTRADA", note: "" },
+              { id: "D-244-13", date: "15-DIC-26", time: "", status: "SUSPENDIDA", note: "SUSPENDIDA" },
+              { id: "D-244-14", date: "22-DIC-26", time: "MAT", status: "ADMINISTRADA", note: "" },
+              { id: "D-244-15", date: "29-DIC-26", time: "", status: "PENDIENTE", note: "" }
+            ],
+            notes: []
+          }
+        ],
+        meds: [
+          { id: "M-244-1", text: "ONDANSETRÓN 8 MG IV C/ 8 H PRN", notes: [] },
+          { id: "M-244-2", text: "PANTOPRAZOL 20 MG IV 10", notes: [] }
+        ],
+        observations: "ALTA 25-DIC-26, REINGRESO 28-DIC-26.",
+        obsNotes: [],
+        pendings: [
+          { id: "P-244-1", text: "APLICAR VINCRISTINA 1.8 MG IV Y CICLOFOSFAMIDA 1100 MG IV (29-DIC-26)", done: false },
+          { id: "P-244-2", text: "CONFIRMAR TERAPIA INTRATECAL (29-DIC-26)", done: false }
+        ],
+        notes: [
+          { id: "N-244-1", text: "R-L-ASPARAGINASA ADMINISTRADA 13:05. PENDIENTE VINCRISTINA, CICLOFOSFAMIDA E INTRATECAL.", timestamp: NOW_ISO }
+        ],
+        updatedAt: NOW_ISO
+      }
+    ];
+
+    // =========================================================================
+    // ESTADO GLOBAL
+    // =========================================================================
+    let patients = loadLocalPatients();
+    let quickFilter = "TODOS"; // TODOS | HOY | PENDIENTES
+    let showingPendingView = false;
+    let selectedPatientId = null;
+    let mobileDetailOpen = false;
+    let firebaseActive = false;
+    let fbApp = null;
+    let fbDb = null;
+    let fbAuth = null;
+    let unsubscribeSnapshot = null;
+    let confirmCallback = null;
+    let pendingImportPatients = [];
+    let editingDoseCtx = null;
+    // Controla qué cajas rápidas de "+ NOTA" están abiertas: "chemo:<idx>" | "med:<idx>" | "obs"
+    let openNoteComposerKey = null;
+
+    function loadLocalPatients() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed.map(normalizePatientRecord);
+        }
+      } catch (e) {
+        console.warn("Error leyendo localStorage:", e);
+      }
+      return DEFAULT_PATIENTS.map(normalizePatientRecord);
+    }
+
+    function saveLocalPatients() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(patients));
+      } catch (e) {
+        console.warn("Error guardando localStorage:", e);
+      }
+    }
+
+    // =========================================================================
+    // REFERENCIAS DOM
+    // =========================================================================
+    const el = {
+      todayHeaderBadge: document.getElementById("todayHeaderBadge"),
+      drawerClock: document.getElementById("drawerClock"),
+      syncBadge: document.getElementById("syncBadge"),
+      cntAll: document.getElementById("cntAll"),
+      cntToday: document.getElementById("cntToday"),
+      cntWithPend: document.getElementById("cntWithPend"),
+      globalPendingBadge: document.getElementById("globalPendingBadge"),
+      searchInput: document.getElementById("searchInput"),
+      btnClearSearch: document.getElementById("btnClearSearch"),
+      btnTogglePendingView: document.getElementById("btnTogglePendingView"),
+      btnClosePendingView: document.getElementById("btnClosePendingView"),
+      btnOpenMenu: document.getElementById("btnOpenMenu"),
+      btnCloseMenu: document.getElementById("btnCloseMenu"),
+      menuDrawerOverlay: document.getElementById("menuDrawerOverlay"),
+      roundsWorkspace: document.getElementById("roundsWorkspace"),
+      pendingWorkspace: document.getElementById("pendingWorkspace"),
+      bedListPane: document.getElementById("bedListPane"),
+      bedListScroll: document.getElementById("bedListScroll"),
+      detailPane: document.getElementById("detailPane"),
+      btnBackToList: document.getElementById("btnBackToList"),
+      mobileBedIndicator: document.getElementById("mobileBedIndicator"),
+      detailScroll: document.getElementById("detailScroll"),
+      btnPrevBed: document.getElementById("btnPrevBed"),
+      btnNextBed: document.getElementById("btnNextBed"),
+      thumbBedCounter: document.getElementById("thumbBedCounter"),
+      addGlobalPendingForm: document.getElementById("addGlobalPendingForm"),
+      globalPendingPatientSelect: document.getElementById("globalPendingPatientSelect"),
+      globalPendingInput: document.getElementById("globalPendingInput"),
+      globalPendingList: document.getElementById("globalPendingList"),
+      // Acciones dentro del Menú Drawer
+      btnOpenImport: document.getElementById("btnOpenImport"),
+      btnNewPatient: document.getElementById("btnNewPatient"),
+      btnExportJson: document.getElementById("btnExportJson"),
+      btnOpenConfig: document.getElementById("btnOpenConfig"),
+      btnResetAll: document.getElementById("btnResetAll"),
+      // Modal Dosis
+      doseModal: document.getElementById("doseModal"),
+      doseModalSubtitle: document.getElementById("doseModalSubtitle"),
+      btnCloseDoseModal: document.getElementById("btnCloseDoseModal"),
+      doseForm: document.getElementById("doseForm"),
+      doseDateInput: document.getElementById("doseDateInput"),
+      doseTimeInput: document.getElementById("doseTimeInput"),
+      doseNoteInput: document.getElementById("doseNoteInput"),
+      btnNowTimeDose: document.getElementById("btnNowTimeDose"),
+      // Modal Paciente
+      patientModal: document.getElementById("patientModal"),
+      patientModalTitle: document.getElementById("patientModalTitle"),
+      btnClosePatientModal: document.getElementById("btnClosePatientModal"),
+      btnCancelPatient: document.getElementById("btnCancelPatient"),
+      btnDeletePatient: document.getElementById("btnDeletePatient"),
+      patientForm: document.getElementById("patientForm"),
+      patientId: document.getElementById("patientId"),
+      inputBed: document.getElementById("inputBed"),
+      inputAdmission: document.getElementById("inputAdmission"),
+      inputSc: document.getElementById("inputSc"),
+      inputName: document.getElementById("inputName"),
+      inputAge: document.getElementById("inputAge"),
+      inputDiagnosis: document.getElementById("inputDiagnosis"),
+      inputDoctor: document.getElementById("inputDoctor"),
+      inputChemoRaw: document.getElementById("inputChemoRaw"),
+      inputMedsRaw: document.getElementById("inputMedsRaw"),
+      inputObservations: document.getElementById("inputObservations"),
+      // Modal Import
+      importModal: document.getElementById("importModal"),
+      btnCloseImport: document.getElementById("btnCloseImport"),
+      btnCancelImport: document.getElementById("btnCancelImport"),
+      pdfFileInput: document.getElementById("pdfFileInput"),
+      docxFileInput: document.getElementById("docxFileInput"),
+      jsonFileInput: document.getElementById("jsonFileInput"),
+      rawTextInput: document.getElementById("rawTextInput"),
+      btnParseRawText: document.getElementById("btnParseRawText"),
+      importStatus: document.getElementById("importStatus"),
+      importPreviewSection: document.getElementById("importPreviewSection"),
+      importCount: document.getElementById("importCount"),
+      importPreviewList: document.getElementById("importPreviewList"),
+      btnSelectAllImport: document.getElementById("btnSelectAllImport"),
+      btnUnselectAllImport: document.getElementById("btnUnselectAllImport"),
+      btnApplyImport: document.getElementById("btnApplyImport"),
+      // Modal Config
+      configModal: document.getElementById("configModal"),
+      btnCloseConfig: document.getElementById("btnCloseConfig"),
+      btnCancelConfig: document.getElementById("btnCancelConfig"),
+      btnUseLocalMode: document.getElementById("btnUseLocalMode"),
+      configForm: document.getElementById("configForm"),
+      firebaseConfigInput: document.getElementById("firebaseConfigInput"),
+      // Confirmación y Toast
+      confirmModal: document.getElementById("confirmModal"),
+      confirmTitle: document.getElementById("confirmTitle"),
+      confirmMessage: document.getElementById("confirmMessage"),
+      btnConfirmCancel: document.getElementById("btnConfirmCancel"),
+      btnConfirmOk: document.getElementById("btnConfirmOk"),
+      toastContainer: document.getElementById("toastContainer")
+    };
+
+    function showToast(msg, type = "INFO") {
+      const colors = {
+        SUCCESS: "bg-emerald-600 text-white",
+        WARNING: "bg-amber-500 text-white",
+        ERROR: "bg-rose-600 text-white",
+        INFO: "bg-slate-900 text-white"
+      };
+      const div = document.createElement("div");
+      div.className = "px-4 py-2.5 rounded-2xl shadow-xl text-xs font-black animate-fade pointer-events-auto " + (colors[type] || colors.INFO);
+      div.textContent = toUpper(msg);
+      el.toastContainer.appendChild(div);
+      setTimeout(() => div.remove(), 2500);
+    }
+
+    function openConfirm(title, message, onOk) {
+      el.confirmTitle.textContent = toUpper(title);
+      el.confirmMessage.textContent = toUpper(message);
+      confirmCallback = onOk;
+      el.confirmModal.classList.remove("hidden");
+    }
+
+    el.btnConfirmCancel.addEventListener("click", () => {
+      el.confirmModal.classList.add("hidden");
+      confirmCallback = null;
+    });
+    el.btnConfirmOk.addEventListener("click", async () => {
+      el.confirmModal.classList.add("hidden");
+      const fn = confirmCallback;
+      confirmCallback = null;
+      if (typeof fn === "function") await fn();
+    });
+
+    // Drawer helpers
+    function openMenuDrawer() {
+      el.menuDrawerOverlay.classList.remove("hidden");
+    }
+    function closeMenuDrawer() {
+      el.menuDrawerOverlay.classList.add("hidden");
+    }
+    el.btnOpenMenu.addEventListener("click", openMenuDrawer);
+    el.btnCloseMenu.addEventListener("click", closeMenuDrawer);
+    el.menuDrawerOverlay.addEventListener("click", (e) => {
+      if (e.target === el.menuDrawerOverlay) closeMenuDrawer();
+    });
+
+    // =========================================================================
+    // CRUD + SINCRONIZACIÓN FIREBASE FIRESTORE
+    // =========================================================================
+    function setSyncBadge(isOnline, label) {
+      firebaseActive = isOnline;
+      el.syncBadge.className = isOnline
+        ? "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black"
+        : "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black";
+      el.syncBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${isOnline ? "bg-emerald-500" : "bg-amber-500"}"></span>${escapeHtml(label || (isOnline ? "FIREBASE EN VIVO" : "MODO LOCAL"))}`;
+    }
+
+    async function upsertPatient(rawRecord) {
+      const record = normalizePatientRecord({ ...rawRecord, updatedAt: new Date().toISOString() });
+      const idx = patients.findIndex((p) => p.id === record.id);
+      if (idx >= 0) patients[idx] = record;
+      else patients.push(record);
+      saveLocalPatients();
+      renderAll();
+      if (firebaseActive && fbDb) {
+        try { await setDoc(doc(fbDb, FIRESTORE_COLLECTION, record.id), record); }
+        catch (err) { console.error(err); showToast("ERROR AL SINCRONIZAR FIREBASE", "ERROR"); }
+      }
+    }
+
+    async function patchPatient(id, partial) {
+      const idx = patients.findIndex((p) => p.id === id);
+      if (idx < 0) return;
+      const updated = normalizePatientRecord({ ...patients[idx], ...partial, updatedAt: new Date().toISOString() });
+      patients[idx] = updated;
+      saveLocalPatients();
+      renderAll();
+      if (firebaseActive && fbDb) {
+        try { await updateDoc(doc(fbDb, FIRESTORE_COLLECTION, id), { ...partial, updatedAt: updated.updatedAt }); }
+        catch (err) { console.error(err); showToast("ERROR AL ACTUALIZAR FIREBASE", "ERROR"); }
+      }
+    }
+
+    async function deletePatientById(id) {
+      patients = patients.filter((p) => p.id !== id);
+      if (selectedPatientId === id) selectedPatientId = null;
+      saveLocalPatients();
+      renderAll();
+      if (firebaseActive && fbDb) {
+        try { await deleteDoc(doc(fbDb, FIRESTORE_COLLECTION, id)); }
+        catch (err) { console.error(err); }
+      }
+    }
+
+    async function resetAllData() {
+      patients = [];
+      selectedPatientId = null;
+      saveLocalPatients();
+      renderAll();
+      if (firebaseActive && fbDb) {
+        try {
+          const snap = await getDocs(collection(fbDb, FIRESTORE_COLLECTION));
+          await Promise.all(snap.docs.map((d) => deleteDoc(doc(fbDb, FIRESTORE_COLLECTION, d.id))));
+        } catch (err) { console.error(err); }
+      }
+      showToast("DATOS REINICIADOS", "WARNING");
+    }
+
+    async function disconnectFirebase() {
+      if (typeof unsubscribeSnapshot === "function") { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      if (fbApp) { try { await deleteApp(fbApp); } catch {} fbApp = null; }
+      fbDb = null; fbAuth = null;
+      setSyncBadge(false, "MODO LOCAL");
+    }
+
+    async function connectFirebase(config) {
+      try {
+        await disconnectFirebase();
+        fbApp = initializeApp(config);
+        fbAuth = getAuth(fbApp);
+        await signInAnonymously(fbAuth);
+        fbDb = getFirestore(fbApp);
+        localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+        setSyncBadge(true, "FIREBASE EN VIVO");
+        unsubscribeSnapshot = onSnapshot(collection(fbDb, FIRESTORE_COLLECTION), (snap) => {
+          const list = [];
+          snap.forEach((d) => list.push(normalizePatientRecord({ id: d.id, ...d.data() })));
+          patients = list;
+          saveLocalPatients();
+          renderAll();
+        }, () => setSyncBadge(false, "ERROR FIREBASE"));
+        showToast("CONECTADO A FIREBASE", "SUCCESS");
+        return true;
+      } catch (err) {
+        console.error(err);
+        setSyncBadge(false, "MODO LOCAL");
+        showToast("NO SE PUDO CONECTAR A FIREBASE", "ERROR");
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // HELPERS DE QUIMIOTERAPIA, FECHA DE HOY Y FILTROS
+    // =========================================================================
+    function hasDoseToday(patient) {
+      const today = getTodayStr();
+      const inChemo = Array.isArray(patient.chemo) && patient.chemo.some((c) =>
+        Array.isArray(c.doses) && c.doses.some((d) => toUpper(d.date).includes(today))
+      );
+      if (inChemo) return true;
+      if (toUpper(patient.observations || "").includes(today)) return true;
+      return Array.isArray(patient.pendings) && patient.pendings.some((pd) => !pd.done && toUpper(pd.text).includes(today));
+    }
+
+    function countPendingDosesToday(patient) {
+      const today = getTodayStr();
+      let count = 0;
+      (patient.chemo || []).forEach((c) => {
+        (c.doses || []).forEach((d) => {
+          if (d.status === "PENDIENTE" && toUpper(d.date).includes(today)) count++;
+        });
+      });
+      return count;
+    }
+
+    function getActivePendingCount(patient) {
+      return (patient.pendings || []).filter((x) => !x.done).length;
+    }
+
+    function renderRouteBadges(text) {
+      const up = toUpper(text);
+      let html = "";
+      if (/\bIV\b/.test(up)) html += '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-200 text-[9px] font-black">IV</span>';
+      if (/\bIM\b/.test(up)) html += '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200 text-[9px] font-black">IM</span>';
+      if (/\bSC\b/.test(up)) html += '<span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-900 border border-cyan-200 text-[9px] font-black">SC</span>';
+      if (/\bIT\b/.test(up)) html += '<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-200 text-[9px] font-black">IT</span>';
+      if (/\b(VO|ORAL)\b/.test(up)) html += '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-200 text-[9px] font-black">VO</span>';
+      if (/\bPRN\b/.test(up)) html += '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[9px] font-black">PRN</span>';
+      return html;
+    }
+
+    function getSortedPatients(list) {
+      return [...list].sort((a, b) => {
+        const na = parseInt(String(a.bed).match(/\d+/)?.[0] || "9999", 10);
+        const nb = parseInt(String(b.bed).match(/\d+/)?.[0] || "9999", 10);
+        return na !== nb ? na - nb : String(a.bed).localeCompare(String(b.bed));
+      });
+    }
+
+    function getFilteredPatients() {
+      const q = toUpper(el.searchInput.value);
+      return getSortedPatients(patients).filter((p) => {
+        if (quickFilter === "HOY" && !hasDoseToday(p)) return false;
+        if (quickFilter === "PENDIENTES" && getActivePendingCount(p) === 0 && countPendingDosesToday(p) === 0) return false;
+        if (!q) return true;
+        const chemoStr = (p.chemo || []).map((c) => c.scheme + " " + (c.obs || "")).join(" ");
+        const medsStr = (p.meds || []).map((m) => m.text).join(" ");
+        const pendStr = (p.pendings || []).map((x) => x.text).join(" ");
+        const hay = toUpper(p.bed + " " + p.name + " " + p.diagnosis + " " + p.doctor + " " + chemoStr + " " + medsStr + " " + pendStr + " " + (p.observations || ""));
+        return hay.includes(q);
+      });
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE SUB-NOTAS (PARA QUIMIO, MEDICAMENTOS Y OBSERVACIONES)
+    // =========================================================================
+    function renderInlineNotesList(notesArr, scope, itemIdx) {
+      if (!Array.isArray(notesArr) || notesArr.length === 0) return "";
+      return (
+        '<div class="flex flex-col gap-1.5 mt-1.5">' +
+          notesArr.map((n) =>
+            '<div class="flex items-start justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/90">' +
+              '<div class="min-w-0 flex-1">' +
+                '<span class="text-[9px] font-black text-rose-700 mr-1.5">' + escapeHtml(n.timestamp ? formatDateTime(n.timestamp) : "--") + '</span>' +
+                '<span class="text-[11px] font-bold text-slate-800 break-words">' + escapeHtml(n.text) + '</span>' +
+              '</div>' +
+              '<button type="button" data-del-item-note="' + escapeHtml(n.id) + '" data-note-scope="' + scope + '" data-item-idx="' + itemIdx + '" ' +
+                'class="w-6 h-6 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[10px] shrink-0">✕</button>' +
+            '</div>'
+          ).join("") +
+        '</div>'
+      );
+    }
+
+    function renderInlineNoteComposer(composerKey, scope, itemIdx, placeholder) {
+      if (openNoteComposerKey !== composerKey) return "";
+      return (
+        '<div class="flex gap-1.5 mt-2 animate-fade">' +
+          '<input type="text" data-item-note-input="' + composerKey + '" data-note-scope="' + scope + '" data-item-idx="' + itemIdx + '" ' +
+            'placeholder="' + escapeHtml(placeholder) + '" ' +
+            'class="flex-1 h-10 px-3 rounded-xl bg-white border border-rose-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-100 outline-none text-xs font-bold" />' +
+          '<button type="button" data-save-item-note="' + composerKey + '" data-note-scope="' + scope + '" data-item-idx="' + itemIdx + '" ' +
+            'class="h-10 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black shrink-0">GUARDAR</button>' +
+        '</div>'
+      );
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE CONTADORES, LISTA DE CAMAS Y FICHA DEL PACIENTE
+    // =========================================================================
+    function renderTopStats() {
+      el.todayHeaderBadge.textContent = getTodayStr();
+      el.cntAll.textContent = patients.length;
+      el.cntToday.textContent = patients.filter(hasDoseToday).length;
+      el.cntWithPend.textContent = patients.filter((p) => getActivePendingCount(p) > 0 || countPendingDosesToday(p) > 0).length;
+      el.globalPendingBadge.textContent = patients.reduce((acc, p) => acc + getActivePendingCount(p), 0);
+
+      document.querySelectorAll(".qf-btn").forEach((btn) => {
+        const active = !showingPendingView && btn.dataset.quickFilter === quickFilter;
+        btn.className = "qf-btn h-8 rounded-lg text-[10px] font-black border transition " +
+          (active
+            ? "bg-rose-600 text-white border-rose-700 shadow-xs"
+            : "bg-white text-slate-700 border-slate-300 hover:bg-rose-50");
+      });
+
+      el.btnTogglePendingView.className = "h-9 px-3 rounded-xl text-[11px] font-black border transition flex items-center gap-1.5 active:scale-[0.98] " +
+        (showingPendingView
+          ? "bg-amber-500 text-white border-amber-600 shadow-xs"
+          : "bg-amber-50 text-amber-950 border-amber-300 hover:bg-amber-100");
+    }
+
+    function renderDosePill(patientId, chemoIdx, dose) {
+      const today = getTodayStr();
+      const isToday = toUpper(dose.date).includes(today);
+      let cls = "";
+      let icon = "";
+      let label = "";
+
+      if (dose.status === "ADMINISTRADA") {
+        cls = "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-xs";
+        icon = "✓";
+        label = dose.date + (dose.time ? " " + dose.time : "");
+      } else if (dose.status === "SUSPENDIDA") {
+        cls = "bg-rose-100 hover:bg-rose-200 text-rose-900 border-rose-300";
+        icon = "✕";
+        label = dose.date + (dose.note ? " " + dose.note : " SUSPENDIDA");
+      } else if (isToday) {
+        cls = "bg-amber-400 hover:bg-amber-500 text-amber-950 border-amber-500 shadow-xs ring-2 ring-amber-200";
+        icon = "⏳";
+        label = dose.date + " HOY";
+      } else {
+        cls = "bg-white hover:bg-slate-50 text-slate-700 border-slate-300 border-dashed";
+        icon = "○";
+        label = dose.date;
+      }
+
+      return (
+        '<button type="button" data-dose-pid="' + escapeHtml(patientId) + '" data-dose-cidx="' + chemoIdx + '" data-dose-id="' + escapeHtml(dose.id) + '" ' +
+          'class="dose-pill min-h-[36px] px-2.5 py-1 rounded-xl border text-[11px] font-black transition active:scale-[0.97] flex items-center gap-1 ' + cls + '">' +
+          '<span>' + icon + '</span>' +
+          '<span>' + escapeHtml(label) + '</span>' +
+        '</button>'
+      );
+    }
+
+    function renderChemoSection(patient) {
+      const allChemo = Array.isArray(patient.chemo) ? patient.chemo : [];
+      if (allChemo.length === 0) {
+        return '<div class="p-3.5 rounded-2xl bg-white border border-slate-200 text-xs font-bold text-slate-400">SIN ESQUEMAS DE QUIMIOTERAPIA REGISTRADOS.</div>';
+      }
+
+      const mainSchemes = [];
+      const coadyuvantes = [];
+      allChemo.forEach((c, idx) => {
+        const isCoad = c.isCoadyuvante || /TERAPIA\s+INTRATECAL/i.test(c.scheme || "") || /COADYUVANTE/i.test(c.obs || "");
+        if (isCoad) coadyuvantes.push({ c, idx });
+        else mainSchemes.push({ c, idx });
+      });
+
+      const renderBlock = (title, items, bgCls, borderCls, titleCls) => {
+        if (!items.length) return "";
+        const cards = items.map(({ c, idx }) => {
+          const doses = Array.isArray(c.doses) ? c.doses : [];
+          const pillsHtml = doses.map((d) => renderDosePill(patient.id, idx, d)).join("");
+          const cKey = "chemo:" + idx;
+          return (
+            '<div class="p-3 rounded-2xl bg-white border ' + borderCls + ' shadow-xs flex flex-col gap-2">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="min-w-0 flex-1">' +
+                  '<h4 class="text-xs sm:text-sm font-black text-slate-900 leading-snug">' + escapeHtml(c.scheme) + '</h4>' +
+                '</div>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  renderRouteBadges(c.scheme) +
+                  '<button type="button" data-toggle-note="' + cKey + '" class="h-7 px-2.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 text-[10px] font-black transition">+ NOTA</button>' +
+                '</div>' +
+              '</div>' +
+              (c.obs
+                ? '<div class="px-2.5 py-1 rounded-lg bg-fuchsia-50 border border-fuchsia-200 text-[11px] font-extrabold text-fuchsia-950">OBS / PREMEDICACIÓN: ' + escapeHtml(c.obs) + '</div>'
+                : '') +
+              '<div class="flex flex-wrap gap-1.5">' +
+                (pillsHtml || '<span class="text-[11px] font-bold text-slate-400">SIN FECHAS</span>') +
+              '</div>' +
+              renderInlineNotesList(c.notes, "chemo", idx) +
+              renderInlineNoteComposer(cKey, "chemo", idx, "NOTA PARA ESTA QUIMIOTERAPIA (ENTER)...") +
+            '</div>'
+          );
+        }).join("");
+
+        return (
+          '<div class="p-3 sm:p-3.5 rounded-2xl ' + bgCls + ' border ' + borderCls + ' flex flex-col gap-2.5">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
+              '<h3 class="text-xs font-black ' + titleCls + '">' + title + ' (' + items.length + ')</h3>' +
+              '<span class="text-[9px] font-extrabold text-slate-500">TOCA UNA DOSIS PARA MARCAR ADMINISTRADA O EDITAR</span>' +
+            '</div>' +
+            cards +
+          '</div>'
+        );
+      };
+
+      return (
+        '<div class="flex flex-col gap-3">' +
+          renderBlock("💉 QUIMIOTERAPIA", mainSchemes, "bg-purple-50/70", "border-purple-200", "text-purple-950") +
+          renderBlock("🧬 COADYUVANTES / TERAPIA INTRATECAL", coadyuvantes, "bg-fuchsia-50/60", "border-fuchsia-200", "text-fuchsia-950") +
+        '</div>'
+      );
+    }
+
+    function updateMobilePaneVisibility() {
+      const isDesktop = window.innerWidth >= 1024;
+      if (isDesktop) {
+        el.bedListPane.classList.remove("hidden");
+        el.detailPane.classList.remove("hidden");
+        el.detailPane.classList.add("flex");
+      } else {
+        if (mobileDetailOpen) {
+          el.bedListPane.classList.add("hidden");
+          el.detailPane.classList.remove("hidden");
+          el.detailPane.classList.add("flex");
+        } else {
+          el.bedListPane.classList.remove("hidden");
+          el.detailPane.classList.add("hidden");
+          el.detailPane.classList.remove("flex");
+        }
+      }
+    }
+
+    function renderRounds() {
+      const list = getFilteredPatients();
+
+      if (list.length === 0) {
+        el.bedListScroll.innerHTML = '<div class="p-8 text-center text-xs font-black text-slate-400">SIN CAMAS EN ESTE FILTRO</div>';
+        el.detailScroll.innerHTML = '<div class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-12 text-center mt-4"><p class="text-3xl mb-2">📋</p><p class="text-sm font-black text-slate-700">NO HAY PACIENTES PARA MOSTRAR</p></div>';
+        el.btnPrevBed.disabled = true;
+        el.btnNextBed.disabled = true;
+        el.thumbBedCounter.textContent = "SIN CAMAS";
+        return;
+      }
+
+      if (!selectedPatientId || !list.some((p) => p.id === selectedPatientId)) {
+        selectedPatientId = list[0].id;
+      }
+
+      const currentIdx = list.findIndex((p) => p.id === selectedPatientId);
+      const selected = list[currentIdx] || list[0];
+      const counterLabel = "CAMA " + selected.bed + " (" + (currentIdx + 1) + " DE " + list.length + ")";
+      el.mobileBedIndicator.textContent = counterLabel;
+      el.thumbBedCounter.textContent = counterLabel;
+
+      // 1) Lista izquierda de camas (ultra limpia: sin badges de Revisado/Pendiente/Alerta)
+      el.bedListScroll.innerHTML = list.map((p) => {
+        const isSel = p.id === selected.id;
+        const isToday = hasDoseToday(p);
+        const activePend = getActivePendingCount(p);
+
+        return (
+          '<button type="button" data-select-bed="' + escapeHtml(p.id) + '" class="w-full text-left p-2.5 rounded-xl border-2 transition active:scale-[0.99] flex items-center gap-2.5 ' +
+            (isSel ? "bg-rose-50 border-rose-400 shadow-xs" : "bg-white border-transparent hover:bg-slate-50") + '">' +
+            '<div class="w-10 h-10 rounded-xl ' + (isSel ? "bg-rose-600" : "bg-rose-500") + ' text-white flex flex-col items-center justify-center shrink-0">' +
+              '<span class="text-[8px] font-bold opacity-85 leading-none">CAMA</span>' +
+              '<span class="text-sm font-black leading-tight">' + escapeHtml(p.bed) + '</span>' +
+            '</div>' +
+            '<div class="flex-1 min-w-0">' +
+              '<p class="text-xs font-black text-slate-900 truncate">' + escapeHtml(p.name) + '</p>' +
+              '<p class="text-[10px] font-bold text-slate-500 truncate">' + escapeHtml(p.diagnosis || "ONCOLOGÍA") + '</p>' +
+              ((isToday || activePend > 0)
+                ? '<div class="flex flex-wrap items-center gap-1 mt-1">' +
+                    (isToday ? '<span class="px-1.5 py-0.5 rounded bg-amber-400 text-amber-950 text-[9px] font-black leading-none">HOY</span>' : '') +
+                    (activePend > 0 ? '<span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 border border-orange-200 text-[9px] font-black leading-none">📌 ' + activePend + '</span>' : '') +
+                  '</div>'
+                : '') +
+            '</div>' +
+          '</button>'
+        );
+      }).join("");
+
+      el.bedListScroll.querySelectorAll("[data-select-bed]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedPatientId = btn.dataset.selectBed;
+          openNoteComposerKey = null;
+          mobileDetailOpen = true;
+          renderRounds();
+          updateMobilePaneVisibility();
+          el.detailScroll.scrollTop = 0;
+        });
+      });
+
+      // 2) Panel derecho: Ficha 100% enfocada en el paciente
+      const isToday = hasDoseToday(selected);
+      const pendings = Array.isArray(selected.pendings) ? selected.pendings : [];
+      const notes = Array.isArray(selected.notes) ? selected.notes : [];
+      const meds = Array.isArray(selected.meds) ? selected.meds : [];
+
+      const metaChips = [
+        selected.age ? { k: "EDAD", v: selected.age } : null,
+        selected.sc ? { k: "SC", v: selected.sc + (String(selected.sc).includes("M2") ? "" : " M²") } : null,
+        selected.diagnosis ? { k: "DX", v: selected.diagnosis } : null,
+        selected.doctor ? { k: "MÉD", v: selected.doctor } : null,
+        selected.admission ? { k: "ING", v: selected.admission } : null
+      ].filter(Boolean);
+
+      // Medicamentos con notas individuales
+      const medsHtml = meds.length
+        ? '<div class="flex flex-col gap-2">' +
+            meds.map((m, idx) => {
+              const mKey = "med:" + idx;
+              return (
+                '<div class="p-3 rounded-xl bg-white border border-sky-200/90 shadow-xs">' +
+                  '<div class="flex items-center justify-between gap-2">' +
+                    '<span class="text-xs sm:text-sm font-black text-slate-900 leading-snug">' + escapeHtml(m.text) + '</span>' +
+                    '<div class="flex items-center gap-1.5 shrink-0">' +
+                      renderRouteBadges(m.text) +
+                      '<button type="button" data-toggle-note="' + mKey + '" class="h-7 px-2.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 text-[10px] font-black transition">+ NOTA</button>' +
+                    '</div>' +
+                  '</div>' +
+                  renderInlineNotesList(m.notes, "med", idx) +
+                  renderInlineNoteComposer(mKey, "med", idx, "NOTA PARA ESTE MEDICAMENTO (ENTER)...") +
+                '</div>'
+              );
+            }).join("") +
+          '</div>'
+        : '<p class="text-xs font-bold text-slate-400">SIN MEDICAMENTOS REGISTRADOS.</p>';
+
+      // Pendientes del paciente
+      const pendingsHtml = pendings.length
+        ? pendings.map((pd) =>
+            '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ' +
+              (pd.done ? "bg-slate-50 border-slate-200" : "bg-amber-50 border-amber-300") + '">' +
+              '<label class="flex items-center gap-2.5 cursor-pointer flex-1 min-h-[28px]">' +
+                '<input type="checkbox" data-toggle-pending="' + escapeHtml(pd.id) + '" data-pid="' + escapeHtml(selected.id) + '" ' + (pd.done ? "checked" : "") + ' class="w-5 h-5 accent-emerald-600 shrink-0" />' +
+                '<span class="text-xs sm:text-sm font-extrabold leading-snug ' + (pd.done ? "line-through text-slate-400" : "text-amber-950") + '">' + escapeHtml(pd.text) + '</span>' +
+              '</label>' +
+              '<button type="button" data-del-pending="' + escapeHtml(pd.id) + '" data-pid="' + escapeHtml(selected.id) + '" class="w-8 h-8 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-black text-xs shrink-0">✕</button>' +
+            '</div>'
+          ).join("")
+        : '<p class="text-xs font-bold text-slate-400">SIN PENDIENTES ACTIVOS.</p>';
+
+      // Notas generales del pase
+      const notesHtml = notes.length
+        ? notes.map((n, idx) =>
+            '<div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">' +
+              '<div class="min-w-0 flex-1">' +
+                '<p class="text-[10px] font-black text-rose-700">' + escapeHtml(n.timestamp ? formatDateTime(n.timestamp) : "--") + '</p>' +
+                '<p class="text-xs sm:text-sm font-bold text-slate-800 mt-0.5 leading-snug break-words">' + escapeHtml(n.text) + '</p>' +
+              '</div>' +
+              '<button type="button" data-del-general-note="' + idx + '" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[10px] shrink-0">✕</button>' +
+            '</div>'
+          ).join("")
+        : '<p class="text-xs font-bold text-slate-400">SIN NOTAS GENERALES.</p>';
+
+      el.detailScroll.innerHTML =
+        '<div class="max-w-5xl mx-auto flex flex-col gap-3.5 pb-4 animate-fade">' +
+          // Cabecera compacta del paciente
+          '<div class="bg-white rounded-2xl border border-rose-200 shadow-xs p-3.5 sm:p-4 flex flex-col gap-2.5">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
+              '<div class="flex flex-wrap items-center gap-2 min-w-0">' +
+                '<span class="px-3 py-1 rounded-xl bg-rose-600 text-white font-black text-sm shrink-0">CAMA ' + escapeHtml(selected.bed) + '</span>' +
+                '<h2 class="text-base sm:text-xl font-black text-slate-900 tracking-tight leading-tight">' + escapeHtml(selected.name) + '</h2>' +
+                (isToday ? '<span class="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-black">HOY</span>' : '') +
+              '</div>' +
+              '<button id="btnEditSelectedPatient" type="button" class="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-black shrink-0">✏ EDITAR</button>' +
+            '</div>' +
+            '<div class="flex flex-wrap gap-1.5">' +
+              metaChips.map((c) =>
+                '<div class="px-2.5 py-1 rounded-lg bg-rose-50/60 border border-rose-200/70">' +
+                  '<span class="text-[9px] font-black text-rose-500 mr-1">' + escapeHtml(c.k) + ':</span>' +
+                  '<span class="text-[11px] sm:text-xs font-black text-slate-900">' + escapeHtml(c.v) + '</span>' +
+                '</div>'
+              ).join("") +
+            '</div>' +
+          '</div>' +
+
+          // Quimioterapia y Coadyuvantes (con dosis + notas individuales)
+          renderChemoSection(selected) +
+
+          // Medicamentos y Horarios (con notas individuales)
+          '<div class="p-3 sm:p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-col gap-2.5">' +
+            '<h3 class="text-xs font-black text-sky-950">💊 MEDICAMENTOS Y HORARIOS (' + meds.length + ')</h3>' +
+            medsHtml +
+          '</div>' +
+
+          // Observaciones / Diluciones (con botón + NOTA)
+          '<div class="p-3 sm:p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200 flex flex-col gap-2">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h3 class="text-xs font-black text-amber-950">⚠ OBSERVACIONES / DILUCIONES</h3>' +
+              '<button type="button" data-toggle-note="obs" class="h-7 px-2.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-amber-950 text-[10px] font-black transition">+ NOTA</button>' +
+            '</div>' +
+            (selected.observations
+              ? '<p class="text-xs sm:text-sm font-black text-amber-950 bg-white px-3 py-2 rounded-xl border border-amber-200">' + escapeHtml(selected.observations) + '</p>'
+              : '<p class="text-xs font-bold text-amber-800/70">SIN OBSERVACIONES BASE.</p>') +
+            renderInlineNotesList(selected.obsNotes, "obs", 0) +
+            renderInlineNoteComposer("obs", "obs", 0, "AGREGAR NOTA DE OBSERVACIÓN O DILUCIÓN (ENTER)...") +
+          '</div>' +
+
+          // Pendientes del paciente
+          '<div class="p-3 sm:p-3.5 rounded-2xl bg-white border border-amber-300 shadow-xs flex flex-col gap-2.5">' +
+            '<h3 class="text-xs font-black text-amber-950">📌 PENDIENTES DEL PACIENTE (' + getActivePendingCount(selected) + ' ACTIVOS)</h3>' +
+            '<div class="flex flex-col gap-1.5">' + pendingsHtml + '</div>' +
+            '<div class="flex gap-2">' +
+              '<input id="detailPendingInput" type="text" placeholder="+ AGREGAR PENDIENTE (ENTER)..." class="flex-1 h-11 px-3 rounded-xl bg-slate-50 border border-amber-300 focus:bg-white focus:border-amber-500 outline-none text-xs font-bold" />' +
+              '<button id="btnAddDetailPending" type="button" class="btn-touch px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black">+ AGREGAR</button>' +
+            '</div>' +
+          '</div>' +
+
+          // Notas Generales del Pase de Visita
+          '<div class="p-3 sm:p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs flex flex-col gap-2.5">' +
+            '<h3 class="text-xs font-black text-slate-900">📝 NOTAS GENERALES DEL PASE DE VISITA (' + notes.length + ')</h3>' +
+            '<div class="flex gap-2">' +
+              '<input id="detailNoteInput" type="text" placeholder="+ ESCRIBIR NOTA GENERAL (ENTER)..." class="flex-1 h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-rose-500 outline-none text-xs font-bold" />' +
+              '<button id="btnAddDetailNote" type="button" class="btn-touch px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black">GUARDAR</button>' +
+            '</div>' +
+            '<div class="flex flex-col gap-1.5">' + notesHtml + '</div>' +
+          '</div>' +
+        '</div>';
+
+      // Navegación inferior de camas
+      el.btnPrevBed.disabled = currentIdx <= 0;
+      el.btnNextBed.disabled = currentIdx >= list.length - 1;
+      el.btnPrevBed.onclick = () => {
+        if (currentIdx > 0) {
+          selectedPatientId = list[currentIdx - 1].id;
+          openNoteComposerKey = null;
+          renderRounds();
+          el.detailScroll.scrollTop = 0;
+        }
+      };
+      el.btnNextBed.onclick = () => {
+        if (currentIdx < list.length - 1) {
+          selectedPatientId = list[currentIdx + 1].id;
+          openNoteComposerKey = null;
+          renderRounds();
+          el.detailScroll.scrollTop = 0;
+        }
+      };
+
+      // Botón editar ficha
+      document.getElementById("btnEditSelectedPatient").addEventListener("click", () => openPatientModal(selected));
+
+      // Tocar dosis QT
+      el.detailScroll.querySelectorAll(".dose-pill").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pid = btn.dataset.dosePid;
+          const cidx = parseInt(btn.dataset.doseCidx, 10);
+          const did = btn.dataset.doseId;
+          const pat = patients.find((x) => x.id === pid);
+          if (!pat || !pat.chemo || !pat.chemo[cidx]) return;
+          const dose = (pat.chemo[cidx].doses || []).find((d) => d.id === did);
+          if (!dose) return;
+
+          if (dose.status === "PENDIENTE") {
+            const nowTime = formatTime24(new Date());
+            const updatedChemo = JSON.parse(JSON.stringify(pat.chemo));
+            const target = updatedChemo[cidx].doses.find((d) => d.id === did);
+            target.status = "ADMINISTRADA";
+            target.time = nowTime;
+            await patchPatient(pid, { chemo: updatedChemo });
+            showToast("DOSIS ADMINISTRADA (" + nowTime + ")", "SUCCESS");
+          } else {
+            openDoseModal(pat, cidx, dose);
+          }
+        });
+      });
+
+      // Toggle caja "+ NOTA" en Quimio, Medicamento u Observaciones
+      el.detailScroll.querySelectorAll("[data-toggle-note]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.toggleNote;
+          openNoteComposerKey = openNoteComposerKey === key ? null : key;
+          renderRounds();
+          if (openNoteComposerKey) {
+            const inp = el.detailScroll.querySelector('[data-item-note-input="' + openNoteComposerKey + '"]');
+            if (inp) inp.focus();
+          }
+        });
+      });
+
+      // Guardar nota individual (botón o Enter)
+      const saveItemNote = async (scope, itemIdx, rawText) => {
+        const txt = toUpper(rawText);
+        if (!txt) return;
+        const newNote = { id: "IN-" + Date.now(), text: txt, timestamp: new Date().toISOString() };
+        openNoteComposerKey = null;
+        if (scope === "chemo") {
+          const updatedChemo = JSON.parse(JSON.stringify(selected.chemo || []));
+          if (!updatedChemo[itemIdx]) return;
+          updatedChemo[itemIdx].notes = [newNote, ...(updatedChemo[itemIdx].notes || [])];
+          await patchPatient(selected.id, { chemo: updatedChemo });
+        } else if (scope === "med") {
+          const updatedMeds = JSON.parse(JSON.stringify(selected.meds || []));
+          if (!updatedMeds[itemIdx]) return;
+          updatedMeds[itemIdx].notes = [newNote, ...(updatedMeds[itemIdx].notes || [])];
+          await patchPatient(selected.id, { meds: updatedMeds });
+        } else if (scope === "obs") {
+          const updatedObsNotes = [newNote, ...(selected.obsNotes || [])];
+          await patchPatient(selected.id, { obsNotes: updatedObsNotes });
+        }
+        showToast("NOTA AGREGADA", "SUCCESS");
+      };
+
+      el.detailScroll.querySelectorAll("[data-save-item-note]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.saveItemNote;
+          const inp = el.detailScroll.querySelector('[data-item-note-input="' + key + '"]');
+          if (inp) saveItemNote(btn.dataset.noteScope, parseInt(btn.dataset.itemIdx, 10), inp.value);
+        });
+      });
+
+      el.detailScroll.querySelectorAll("[data-item-note-input]").forEach((inp) => {
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            saveItemNote(inp.dataset.noteScope, parseInt(inp.dataset.itemIdx, 10), inp.value);
+          } else if (e.key === "Escape") {
+            openNoteComposerKey = null;
+            renderRounds();
+          }
+        });
+      });
+
+      // Eliminar nota individual
+      el.detailScroll.querySelectorAll("[data-del-item-note]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const noteId = btn.dataset.delItemNote;
+          const scope = btn.dataset.noteScope;
+          const itemIdx = parseInt(btn.dataset.itemIdx, 10);
+          if (scope === "chemo") {
+            const updatedChemo = JSON.parse(JSON.stringify(selected.chemo || []));
+            if (!updatedChemo[itemIdx]) return;
+            updatedChemo[itemIdx].notes = (updatedChemo[itemIdx].notes || []).filter((n) => n.id !== noteId);
+            await patchPatient(selected.id, { chemo: updatedChemo });
+          } else if (scope === "med") {
+            const updatedMeds = JSON.parse(JSON.stringify(selected.meds || []));
+            if (!updatedMeds[itemIdx]) return;
+            updatedMeds[itemIdx].notes = (updatedMeds[itemIdx].notes || []).filter((n) => n.id !== noteId);
+            await patchPatient(selected.id, { meds: updatedMeds });
+          } else if (scope === "obs") {
+            const updatedObsNotes = (selected.obsNotes || []).filter((n) => n.id !== noteId);
+            await patchPatient(selected.id, { obsNotes: updatedObsNotes });
+          }
+          showToast("NOTA ELIMINADA", "WARNING");
+        });
+      });
+
+      // Pendientes inline
+      bindPendingControls(el.detailScroll);
+      const detPendInp = document.getElementById("detailPendingInput");
+      const addDetPend = async () => {
+        const txt = toUpper(detPendInp.value);
+        if (!txt) return;
+        const updated = [{ id: "P-" + Date.now(), text: txt, done: false }, ...pendings];
+        detPendInp.value = "";
+        await patchPatient(selected.id, { pendings: updated });
+        showToast("PENDIENTE AGREGADO", "SUCCESS");
+      };
+      document.getElementById("btnAddDetailPending").addEventListener("click", addDetPend);
+      detPendInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addDetPend(); } });
+
+      // Notas generales inline
+      const detNoteInp = document.getElementById("detailNoteInput");
+      const addDetNote = async () => {
+        const txt = toUpper(detNoteInp.value);
+        if (!txt) return;
+        const updated = [{ id: "N-" + Date.now(), text: txt, timestamp: new Date().toISOString() }, ...notes];
+        detNoteInp.value = "";
+        await patchPatient(selected.id, { notes: updated });
+        showToast("NOTA GUARDADA", "SUCCESS");
+      };
+      document.getElementById("btnAddDetailNote").addEventListener("click", addDetNote);
+      detNoteInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addDetNote(); } });
+
+      el.detailScroll.querySelectorAll("[data-del-general-note]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const idx = parseInt(btn.dataset.delGeneralNote, 10);
+          const updated = notes.filter((_, i) => i !== idx);
+          await patchPatient(selected.id, { notes: updated });
+          showToast("NOTA ELIMINADA", "WARNING");
+        });
+      });
+    }
+
+    function bindPendingControls(container) {
+      container.querySelectorAll("[data-toggle-pending]").forEach((chk) => {
+        chk.addEventListener("change", async () => {
+          const pat = patients.find((x) => x.id === chk.dataset.pid);
+          if (!pat) return;
+          const updated = (pat.pendings || []).map((pd) => pd.id === chk.dataset.togglePending ? { ...pd, done: chk.checked } : pd);
+          await patchPatient(pat.id, { pendings: updated });
+        });
+      });
+      container.querySelectorAll("[data-del-pending]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pat = patients.find((x) => x.id === btn.dataset.pid);
+          if (!pat) return;
+          const updated = (pat.pendings || []).filter((pd) => pd.id !== btn.dataset.delPending);
+          await patchPatient(pat.id, { pendings: updated });
+          showToast("PENDIENTE ELIMINADO", "WARNING");
+        });
+      });
+    }
+
+    function renderGlobalPendings() {
+      const sorted = getSortedPatients(patients);
+      const prev = el.globalPendingPatientSelect.value;
+      el.globalPendingPatientSelect.innerHTML = '<option value="">SELECCIONA CAMA...</option>' +
+        sorted.map((p) => '<option value="' + escapeHtml(p.id) + '">CAMA ' + escapeHtml(p.bed) + ' — ' + escapeHtml(p.name) + '</option>').join("");
+      if (prev) el.globalPendingPatientSelect.value = prev;
+
+      const withPend = sorted.filter((p) => Array.isArray(p.pendings) && p.pendings.length > 0);
+      if (!withPend.length) {
+        el.globalPendingList.innerHTML = '<div class="md:col-span-2 bg-white rounded-2xl border-2 border-dashed border-slate-300 p-10 text-center text-sm font-black text-slate-500">✅ SIN PENDIENTES REGISTRADOS</div>';
+        return;
+      }
+
+      el.globalPendingList.innerHTML = withPend.map((p) =>
+        '<div class="bg-white rounded-2xl border border-rose-200 shadow-xs overflow-hidden">' +
+          '<div class="px-4 py-2.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">' +
+            '<span class="text-xs font-black text-rose-950">CAMA ' + escapeHtml(p.bed) + ' • ' + escapeHtml(p.name) + '</span>' +
+            '<span class="text-[10px] font-black text-amber-900">' + getActivePendingCount(p) + ' ACTIVO(S)</span>' +
+          '</div>' +
+          '<div class="p-3 flex flex-col gap-2">' +
+            p.pendings.map((pd) =>
+              '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ' + (pd.done ? "bg-slate-50 border-slate-200" : "bg-amber-50 border-amber-300") + '">' +
+                '<label class="flex items-center gap-2.5 cursor-pointer flex-1">' +
+                  '<input type="checkbox" data-toggle-pending="' + escapeHtml(pd.id) + '" data-pid="' + escapeHtml(p.id) + '" ' + (pd.done ? "checked" : "") + ' class="w-5 h-5 accent-emerald-600 shrink-0" />' +
+                  '<span class="text-xs font-extrabold ' + (pd.done ? "line-through text-slate-400" : "text-slate-900") + '">' + escapeHtml(pd.text) + '</span>' +
+                '</label>' +
+                '<button type="button" data-del-pending="' + escapeHtml(pd.id) + '" data-pid="' + escapeHtml(p.id) + '" class="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 font-black text-xs shrink-0">✕</button>' +
+              '</div>'
+            ).join("") +
+          '</div>' +
+        '</div>'
+      ).join("");
+      bindPendingControls(el.globalPendingList);
+    }
+
+    function renderAll() {
+      renderTopStats();
+      if (showingPendingView) {
+        el.roundsWorkspace.classList.add("hidden");
+        el.pendingWorkspace.classList.remove("hidden");
+        renderGlobalPendings();
+      } else {
+        el.pendingWorkspace.classList.add("hidden");
+        el.roundsWorkspace.classList.remove("hidden");
+        renderRounds();
+        updateMobilePaneVisibility();
+      }
+    }
+
+    // =========================================================================
+    // MODAL DE EDICIÓN DE DOSIS QT
+    // =========================================================================
+    function updateDoseStatusBtns(status) {
+      document.querySelectorAll(".dose-st-btn").forEach((btn) => {
+        const st = btn.dataset.doseStatus;
+        const active = st === status;
+        let cls = "bg-slate-50 text-slate-600 border-slate-300";
+        if (active && st === "ADMINISTRADA") cls = "bg-emerald-600 text-white border-emerald-700";
+        else if (active && st === "PENDIENTE") cls = "bg-amber-500 text-white border-amber-600";
+        else if (active && st === "SUSPENDIDA") cls = "bg-rose-600 text-white border-rose-700";
+        btn.className = "dose-st-btn btn-touch rounded-xl border text-[11px] font-black " + cls;
+      });
+    }
+
+    function openDoseModal(patient, chemoIdx, dose) {
+      editingDoseCtx = { patientId: patient.id, chemoIdx, doseId: dose.id, status: dose.status };
+      el.doseModalSubtitle.textContent = "CAMA " + patient.bed + " • " + (patient.chemo[chemoIdx].scheme || "");
+      el.doseDateInput.value = dose.date || "";
+      el.doseTimeInput.value = dose.time || "";
+      el.doseNoteInput.value = dose.note || "";
+      updateDoseStatusBtns(dose.status);
+      el.doseModal.classList.remove("hidden");
+    }
+
+    document.querySelectorAll(".dose-st-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!editingDoseCtx) return;
+        editingDoseCtx.status = btn.dataset.doseStatus;
+        if (editingDoseCtx.status === "ADMINISTRADA" && !el.doseTimeInput.value.trim()) {
+          el.doseTimeInput.value = formatTime24(new Date());
+        }
+        if (editingDoseCtx.status === "PENDIENTE") {
+          el.doseTimeInput.value = "";
+        }
+        updateDoseStatusBtns(editingDoseCtx.status);
+      });
+    });
+
+    el.btnNowTimeDose.addEventListener("click", () => {
+      el.doseTimeInput.value = formatTime24(new Date());
+      if (editingDoseCtx) {
+        editingDoseCtx.status = "ADMINISTRADA";
+        updateDoseStatusBtns("ADMINISTRADA");
+      }
+    });
+
+    el.doseForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!editingDoseCtx) return;
+      const pat = patients.find((x) => x.id === editingDoseCtx.patientId);
+      if (!pat) return;
+      const updatedChemo = JSON.parse(JSON.stringify(pat.chemo));
+      const target = (updatedChemo[editingDoseCtx.chemoIdx]?.doses || []).find((d) => d.id === editingDoseCtx.doseId);
+      if (target) {
+        target.date = toUpper(el.doseDateInput.value);
+        target.time = toUpper(el.doseTimeInput.value);
+        target.status = editingDoseCtx.status;
+        target.note = toUpper(el.doseNoteInput.value);
+        await patchPatient(pat.id, { chemo: updatedChemo });
+        showToast("DOSIS ACTUALIZADA", "SUCCESS");
+      }
+      el.doseModal.classList.add("hidden");
+      editingDoseCtx = null;
+    });
+
+    el.btnCloseDoseModal.addEventListener("click", () => { el.doseModal.classList.add("hidden"); editingDoseCtx = null; });
+
+    // =========================================================================
+    // MODAL CREAR / EDITAR PACIENTE (CONSERVA NOTAS INDIVIDUALES AL EDITAR)
+    // =========================================================================
+    function chemoToRaw(chemoArr) {
+      return (chemoArr || []).map((c) => {
+        let line = c.scheme || "";
+        if (c.obs) line += " | OBS: " + c.obs;
+        if (Array.isArray(c.doses) && c.doses.length) {
+          const dStr = c.doses.map((d) => {
+            if (d.status === "ADMINISTRADA") return d.date + (d.time ? " " + d.time : " MAT");
+            if (d.status === "SUSPENDIDA") return d.date + " " + (d.note || "SUSPENDIDA");
+            return d.date + " --";
+          }).join(", ");
+          line += " | DOSIS: " + dStr;
+        }
+        return line;
+      }).join("\n");
+    }
+
+    function rawToChemo(rawText, existingChemo = []) {
+      return String(rawText || "").split("\n").map((l) => l.trim()).filter(Boolean).map((line, idx) => {
+        const parts = line.split("|").map((p) => p.trim());
+        const scheme = toUpper(parts[0] || line);
+        let obs = "";
+        let doses = [];
+        for (let i = 1; i < parts.length; i++) {
+          const p = toUpper(parts[i]);
+          if (p.startsWith("OBS:")) obs = p.replace(/^OBS:\s*/, "").trim();
+          else if (p.startsWith("DOSIS:") || p.startsWith("FECHAS:")) {
+            doses = p.replace(/^(DOSIS|FECHAS):\s*/, "").split(",").map((x) => x.trim()).filter(Boolean).map((tok, di) => parseDoseToken(tok, di));
+          }
+        }
+        const prev = existingChemo.find((ec) => toUpper(ec.scheme) === scheme) || existingChemo[idx];
+        const isCoadyuvante = /TERAPIA\s+INTRATECAL/i.test(scheme) || /COADYUVANTE/i.test(obs);
+        return {
+          id: prev?.id || ("C-" + Date.now() + "-" + idx),
+          scheme,
+          obs,
+          isCoadyuvante,
+          doses,
+          notes: prev?.notes || []
+        };
+      });
+    }
+
+    function openPatientModal(patient = null) {
+      el.patientForm.reset();
+      if (patient) {
+        el.patientModalTitle.textContent = "EDITAR CAMA " + patient.bed + " • ONCOLOGÍA";
+        el.patientId.value = patient.id;
+        el.inputBed.value = patient.bed || "";
+        el.inputAdmission.value = patient.admission || "";
+        el.inputSc.value = patient.sc || "";
+        el.inputName.value = patient.name || "";
+        el.inputAge.value = patient.age || "";
+        el.inputDiagnosis.value = patient.diagnosis || "";
+        el.inputDoctor.value = patient.doctor || "";
+        el.inputChemoRaw.value = chemoToRaw(patient.chemo);
+        el.inputMedsRaw.value = (patient.meds || []).map((m) => m.text).join("\n");
+        el.inputObservations.value = patient.observations || "";
+        el.btnDeletePatient.classList.remove("hidden");
+      } else {
+        el.patientModalTitle.textContent = "NUEVA CAMA • ONCOLOGÍA (220–245)";
+        el.patientId.value = "";
+        el.btnDeletePatient.classList.add("hidden");
+      }
+      el.patientModal.classList.remove("hidden");
+      setTimeout(() => el.inputBed.focus(), 60);
+    }
+
+    el.patientForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = el.patientId.value || ("ONC-" + Date.now());
+      const existing = patients.find((p) => p.id === id);
+      const existingMeds = existing?.meds || [];
+      const newMeds = el.inputMedsRaw.value.split("\n").map(toUpper).filter(Boolean).map((txt, idx) => {
+        const prev = existingMeds.find((em) => toUpper(em.text) === txt);
+        return prev ? { ...prev, text: txt } : normalizeMedItem(txt, idx);
+      });
+
+      const bed = toUpper(el.inputBed.value);
+      await upsertPatient({
+        id,
+        bed,
+        admission: toUpper(el.inputAdmission.value),
+        sc: toUpper(el.inputSc.value),
+        name: toUpper(el.inputName.value),
+        age: toUpper(el.inputAge.value),
+        diagnosis: toUpper(el.inputDiagnosis.value),
+        doctor: toUpper(el.inputDoctor.value),
+        chemo: rawToChemo(el.inputChemoRaw.value, existing?.chemo || []),
+        meds: newMeds,
+        observations: toUpper(el.inputObservations.value),
+        obsNotes: existing?.obsNotes || [],
+        pendings: existing?.pendings || [],
+        notes: existing?.notes || []
+      });
+      selectedPatientId = id;
+      el.patientModal.classList.add("hidden");
+      showToast("CAMA " + bed + " GUARDADA", "SUCCESS");
+    });
+
+    el.btnDeletePatient.addEventListener("click", () => {
+      const id = el.patientId.value;
+      const p = patients.find((x) => x.id === id);
+      if (!p) return;
+      openConfirm("ELIMINAR CAMA", "¿ELIMINAR A " + p.name + " (CAMA " + p.bed + ")?", async () => {
+        await deletePatientById(id);
+        el.patientModal.classList.add("hidden");
+        showToast("CAMA ELIMINADA", "WARNING");
+      });
+    });
+
+    // =========================================================================
+    // IMPORTADOR 100% LOCAL Y PRIVADO (.PDF / .DOCX / .JSON / TEXTO)
+    // =========================================================================
+    function normalizeNameKey(name) {
+      return normalizePdfText(toUpper(name)).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    }
+
+    function findMatchingPatient(item) {
+      const targetKey = normalizeNameKey(item.name);
+      const targetWords = targetKey.split(" ").filter((w) => w.length > 2);
+      if (targetKey && !targetKey.startsWith("PACIENTE CAMA")) {
+        const exact = patients.find((p) => normalizeNameKey(p.name) === targetKey);
+        if (exact) return exact;
+        if (targetWords.length >= 2) {
+          const sim = patients.find((p) => {
+            const pw = normalizeNameKey(p.name).split(" ").filter((w) => w.length > 2);
+            return targetWords.filter((w) => pw.includes(w)).length >= 2;
+          });
+          if (sim) return sim;
+        }
+      }
+      return null;
+    }
+
+    function setImportStatus(msg, isError = false) {
+      el.importStatus.classList.remove("hidden");
+      el.importStatus.className = "p-3 rounded-xl border text-xs font-black " +
+        (isError ? "bg-rose-50 border-rose-300 text-rose-800" : "bg-purple-50 border-purple-200 text-purple-900");
+      el.importStatus.textContent = toUpper(msg);
+    }
+
+    function renderImportPreview(list) {
+      pendingImportPatients = list.map(normalizePatientRecord);
+      el.importCount.textContent = pendingImportPatients.length;
+      if (!pendingImportPatients.length) { el.importPreviewSection.classList.add("hidden"); return; }
+      el.importPreviewSection.classList.remove("hidden");
+      el.importPreviewList.innerHTML = pendingImportPatients.map((item, idx) => {
+        const exists = !!findMatchingPatient(item);
+        const qtCount = (item.chemo || []).length;
+        const medsCount = (item.meds || []).length;
+        const adminCount = (item.chemo || []).reduce((acc, c) => acc + (c.doses || []).filter((d) => d.status === "ADMINISTRADA").length, 0);
+        return (
+          '<label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">' +
+            '<input type="checkbox" checked data-idx="' + idx + '" class="import-check mt-1 w-5 h-5 accent-emerald-600 shrink-0" />' +
+            '<div class="flex-1 text-xs">' +
+              '<div class="flex flex-wrap items-center gap-1.5">' +
+                '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">CAMA ' + escapeHtml(item.bed || "--") + '</span>' +
+                '<span class="font-black text-slate-900">' + escapeHtml(item.name) + '</span>' +
+                '<span class="px-1.5 py-0.5 rounded text-[9px] font-black ' + (exists ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900") + '">' + (exists ? "FUSIONAR" : "NUEVO") + '</span>' +
+              '</div>' +
+              '<p class="text-[11px] font-bold text-slate-600 mt-0.5">QT: ' + qtCount + ' (✓ ' + adminCount + ' ADMIN) • MEDS: ' + medsCount + (item.diagnosis ? " • DX: " + escapeHtml(item.diagnosis) : "") + '</p>' +
+            '</div>' +
+          '</label>'
+        );
+      }).join("");
+    }
+
+    function parseKardexLeftLines(leftLines) {
+      const cleanLines = leftLines.map((l) => normalizePdfText(l).replace(/\s+/g, " ").trim()).filter((l) => l && !/^(VACIADO GENERAL|CAMA\/PACIENTE|ESQUEMAS Y HORARIOS)/i.test(l));
+      const full = cleanLines.join("\n");
+      const bed = (full.match(/\bCAMA\s*(\d{3})\b/i) || [])[1] || "";
+      const age = toUpper(((full.match(/EDAD:\s*([^\n|]+?)(?=\s*(?:\||I\s+SC:|SC:|$|\n))/i) || [])[1] || "").replace(/I$/i, "").trim());
+      const sc = toUpper((full.match(/SC:\s*([\d.,]+(?:\s*M2)?)/i) || [])[1] || "");
+      const diagnosis = toUpper((full.match(/DX:\s*([^\n]+?)(?=\s*(?:M[ÉE]D:|ING:|$|\n))/i) || [])[1] || "");
+      const doctor = toUpper((full.match(/M[ÉE]D:\s*([^\n]+?)(?=\s*(?:ING:|$|\n))/i) || [])[1] || "");
+      const admission = toUpper((full.match(/ING:\s*(\d{2}-[A-Z]{3}-\d{2})/i) || [])[1] || "");
+      const nameParts = [];
+      for (const line of cleanLines) {
+        const up = toUpper(line);
+        if (/^CAMA\s*\d{3}$/i.test(up)) continue;
+        if (/^\(?(ONCOLOG)/i.test(up) || /^(EDAD|SC|DX|M[ÉE]D|ING)\s*:/i.test(up)) break;
+        const stripped = up.replace(/\bCAMA\s*\d{3}\b/i, "").trim();
+        if (stripped) nameParts.push(stripped);
+      }
+      return { bed, name: nameParts.join(" ").replace(/\s+/g, " ").trim() || (bed ? "PACIENTE CAMA " + bed : ""), age, sc, diagnosis, doctor, admission };
+    }
+
+    function parseKardexRightLines(rightLines) {
+      const chemoDrugRe = /\b(VINCRISTINA|ACTINOMICINA|ETOPOSIDO|CICLOFOSFAMIDA|CITARABINA|DEXRAZOXANO|MITOXANTRONA|DAUNORRUBICINA|R-?L-?-+ASPARAGINASA|ASPARAGINASA|METOTREXATO|DOXORRUBICINA|CARBOPLATINO|CISPLATINO|IFOSFAMIDA|MERCAPTOPURINA|TERAPIA\s+INTRATECAL|BORTEZOMIB|RITUXIMAB|BLEOMICINA|VINBLASTINA|GEMCITABINA|DOCETAXEL|PACLITAXEL|TIOTEPA|BUSULFAN|FLUDARABINA|CLOFARABINA)\b/i;
+      const schemePatternRe = /\([^)]*(?:MG|MCG|UI|ML|G|AÑOS|MAS)\)\s*\/\s*(?:IV|IM|SC|IT|VO)/i;
+      const dateRe = /\b\d{2}-[A-Z]{3}-\d{2}(?:\s*(?:\d{1,2}[:\-]\d{2}(?:\s*(?:HRS?|H))?|\d{1,2}\s*(?:HRS?|H)|--|MAT|SUSP(?:ENDIDA)?(?:\s+POR\s+[A-ZÁÉÍÓÚÑ]+)?|NO\s+SE\s+ADMINISTRO|SOLO\s+AMO))?/gi;
+
+      const chemo = [];
+      const obsLines = [];
+      const pendings = [];
+      let current = null;
+      let inCoad = false;
+
+      rightLines.forEach((rawLine) => {
+        const up = normalizePdfText(toUpper(rawLine))
+          .replace(/(\d{2}-[A-Z]{3}-\d{2})\s*-{1,2}\s*(\d{2}-[A-Z]{3}-\d{2})/g, "$1 -- $2")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!up || /^(ESQUEMAS Y HORARIOS|CAMA\/PACIENTE|VACIADO GENERAL)/i.test(up)) return;
+        if (/^COADYUVANTES?$/i.test(up)) { inCoad = true; return; }
+        if (/^PENDIENTES?\s*:/i.test(up)) {
+          const pTxt = up.replace(/^PENDIENTES?\s*:\s*/i, "").trim();
+          if (pTxt) { pendings.push({ id: "P-" + Date.now() + "-" + pendings.length, text: pTxt, done: false }); obsLines.push(pTxt); }
+          return;
+        }
+        if (/^(?:→|:|\.{2,})?\s*OBS\s*:/i.test(up) || /^:\s*\.{2,}PREMEDICACION/i.test(up)) {
+          const cleanObs = up.replace(dateRe, "").replace(/^(?:→|:|\.{2,})?\s*OBS\s*:\s*/i, "").replace(/^:\s*\.{2,}/, "").trim();
+          const obsDates = up.match(dateRe) || [];
+          if (current) {
+            if (cleanObs) current.obs = current.obs ? (current.obs + " | " + cleanObs) : cleanObs;
+            obsDates.forEach((d, i) => current.doses.push(parseDoseToken(d, i)));
+          } else if (cleanObs) obsLines.push(cleanObs);
+          return;
+        }
+        if (chemoDrugRe.test(up) || schemePatternRe.test(up)) {
+          const foundDates = up.match(dateRe) || [];
+          const schemeText = up.replace(dateRe, "").replace(/\bCOADYUVANTES?\b/gi, "").replace(/\s{2,}/g, " ").replace(/[\|\-–\s]+$/, "").trim();
+          const isCoadyuvante = inCoad || /TERAPIA\s+INTRATECAL/i.test(schemeText);
+          current = {
+            id: "C-" + Date.now() + "-" + chemo.length,
+            scheme: schemeText || up,
+            obs: isCoadyuvante ? "COADYUVANTE" : "",
+            isCoadyuvante,
+            doses: foundDates.map((d, i) => parseDoseToken(d, i)),
+            notes: []
+          };
+          chemo.push(current);
+          return;
+        }
+        const extraDates = up.match(dateRe) || [];
+        const leftover = up.replace(dateRe, "").replace(/[-–\s]+/g, " ").trim();
+        if (current) {
+          extraDates.forEach((d, i) => current.doses.push(parseDoseToken(d, i)));
+          if (leftover && leftover.length > 1) {
+            if (/^(MINUTOS?|MIN|HRS?|HORAS?|ML\b|EN\s+\d+)/i.test(leftover)) current.scheme = (current.scheme + " " + leftover).trim();
+            else if (/^(POR\s+|ADMINISTRO|SUSPENDID|PREMEDICACION|CLOROPIRAMINA|HIDROCORTISONA|ONDANSETRON)/i.test(leftover)) {
+              current.obs = current.obs ? (current.obs + " " + leftover) : leftover;
+            }
+          }
+        }
+      });
+      return { chemo, observations: obsLines.join(" | "), pendings };
+    }
+
+    function groupItemsIntoLines(items, yTol = 5) {
+      if (!items.length) return [];
+      const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
+      const rows = [];
+      sorted.forEach((it) => {
+        let row = rows.find((r) => Math.abs(r.y - it.y) <= yTol);
+        if (!row) { row = { y: it.y, items: [] }; rows.push(row); }
+        row.items.push(it);
+      });
+      return rows.sort((a, b) => b.y - a.y).map((r) => r.items.sort((a, b) => a.x - b.x).map((i) => i.str).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    }
+
+    el.pdfFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        setImportStatus("LEYENDO KARDEX .PDF LOCALMENTE...");
+        const buf = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        let detectedSplitX = null;
+        const bands = [];
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+          const vp = page.getViewport({ scale: 1 });
+          const content = await page.getTextContent();
+          const items = content.items.map((it) => ({
+            str: normalizePdfText(String(it.str || "")).trim(),
+            x: it.transform ? it.transform[4] : 0,
+            y: it.transform ? it.transform[5] : 0
+          })).filter((it) => it.str.length > 0);
+
+          const hdrEsq = items.find((it) => /ESQUEMAS/i.test(it.str));
+          if (hdrEsq && hdrEsq.x > vp.width * 0.15) detectedSplitX = hdrEsq.x - 15;
+          const splitX = detectedSplitX || (vp.width * 0.28);
+          const hdrItem = items.find((it) => /CAMA\/PACIENTE|ESQUEMAS Y HORARIOS/i.test(it.str));
+          const hdrY = hdrItem ? hdrItem.y : (vp.height + 10);
+          const body = items.filter((it) => it.y < hdrY - 4);
+
+          const leftRows = [];
+          body.filter((it) => it.x < splitX).sort((a, b) => b.y - a.y || a.x - b.x).forEach((it) => {
+            let row = leftRows.find((r) => Math.abs(r.y - it.y) <= 5);
+            if (!row) { row = { y: it.y, items: [] }; leftRows.push(row); }
+            row.items.push(it);
+          });
+          const anchors = leftRows.map((r) => ({ y: r.y, text: r.items.sort((a, b) => a.x - b.x).map((i) => i.str).join(" ").trim() }))
+            .filter((r) => /^CAMA\s*\d{3}\b/i.test(r.text)).sort((a, b) => b.y - a.y);
+
+          if (anchors.length > 0 && bands.length > 0) {
+            const firstY = anchors[0].y + 8;
+            const prev = bands[bands.length - 1];
+            body.filter((it) => it.y > firstY).forEach((it) => (it.x < splitX ? prev.leftItems : prev.rightItems).push(it));
+          } else if (anchors.length === 0 && bands.length > 0) {
+            const prev = bands[bands.length - 1];
+            body.forEach((it) => (it.x < splitX ? prev.leftItems : prev.rightItems).push(it));
+          }
+
+          for (let i = 0; i < anchors.length; i++) {
+            const topY = anchors[i].y + 8;
+            const botY = i + 1 < anchors.length ? anchors[i + 1].y + 8 : -9999;
+            const slice = body.filter((it) => it.y <= topY && it.y > botY);
+            bands.push({ leftItems: slice.filter((it) => it.x < splitX), rightItems: slice.filter((it) => it.x >= splitX) });
+          }
+        }
+
+        const parsed = bands.map((b) => {
+          const meta = parseKardexLeftLines(groupItemsIntoLines(b.leftItems, 5));
+          const right = parseKardexRightLines(groupItemsIntoLines(b.rightItems, 5));
+          return { ...meta, chemo: right.chemo, meds: [], observations: right.observations, pendings: right.pendings };
+        }).filter((p) => p.bed || p.name);
+
+        setImportStatus("LECTURA COMPLETADA: " + parsed.length + " PACIENTES DETECTADOS.");
+        renderImportPreview(parsed);
+      } catch (err) {
+        console.error(err);
+        setImportStatus("ERROR AL LEER EL ARCHIVO .PDF.", true);
+      }
+      e.target.value = "";
+    });
+
+    function extractDocxCellLines(tc) {
+      const lines = [];
+      Array.from(tc.getElementsByTagName("w:p")).forEach((p) => {
+        let cur = "";
+        const walk = (n) => {
+          if (!n) return;
+          if (n.nodeName === "w:t") cur += n.textContent || "";
+          else if (n.nodeName === "w:br" || n.nodeName === "w:cr") { if (cur.trim()) lines.push(cur.trim()); cur = ""; }
+          else if (n.nodeName === "w:tab") cur += " ";
+          else if (n.childNodes) n.childNodes.forEach(walk);
+        };
+        walk(p);
+        if (cur.trim()) lines.push(cur.trim());
+      });
+      return lines;
+    }
+
+    el.docxFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        setImportStatus("LEYENDO ENTREGA .DOCX LOCALMENTE...");
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const docXml = new DOMParser().parseFromString(await zip.file("word/document.xml").async("string"), "application/xml");
+        const parsed = [];
+        Array.from(docXml.getElementsByTagName("w:tr")).forEach((tr) => {
+          const cells = Array.from(tr.getElementsByTagName("w:tc")).map(extractDocxCellLines);
+          const bed = (cells[0] || []).join(" ").replace(/\D/g, "").trim();
+          if (cells.length >= 2 && /^\d{3}$/.test(bed)) {
+            const nameLines = (cells[1] || []).map(toUpper).filter(Boolean);
+            if (!nameLines[0]) return;
+            const meds = (cells[2] || []).map(toUpper).filter(Boolean).map((t, i) => normalizeMedItem(t, i));
+            const obsAll = [...nameLines.slice(1), ...(cells[3] || []).map(toUpper).filter(Boolean)];
+            const pendings = [];
+            obsAll.forEach((l) => {
+              if (/^PENDIENTES?\s*:/i.test(l)) {
+                const t = l.replace(/^PENDIENTES?\s*:\s*/i, "").trim();
+                if (t) pendings.push({ id: "P-" + Date.now() + "-" + pendings.length, text: t, done: false });
+              }
+            });
+            parsed.push({ bed, name: nameLines[0], age: "", sc: "", diagnosis: "", doctor: "", admission: "", chemo: [], meds, observations: obsAll.join(" | "), pendings });
+          }
+        });
+        setImportStatus("LECTURA COMPLETADA: " + parsed.length + " PACIENTES DETECTADOS.");
+        renderImportPreview(parsed);
+      } catch (err) {
+        console.error(err);
+        setImportStatus("ERROR AL LEER EL ARCHIVO .DOCX.", true);
+      }
+      e.target.value = "";
+    });
+
+    el.jsonFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const list = Array.isArray(data) ? data : (Array.isArray(data.pacientes) ? data.pacientes : []);
+        setImportStatus("RESPALDO .JSON LEÍDO: " + list.length + " PACIENTES.");
+        renderImportPreview(list);
+      } catch {
+        setImportStatus("ERROR: ARCHIVO .JSON INVÁLIDO.", true);
+      }
+      e.target.value = "";
+    });
+
+    el.btnParseRawText.addEventListener("click", () => {
+      const blocks = normalizePdfText(el.rawTextInput.value).split(/(?=\bCAMA\s*\d{3}\b)/i).filter((b) => /\bCAMA\s*\d{3}\b/i.test(b));
+      const parsed = blocks.map((blk) => {
+        const lines = blk.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+        const left = [], right = [];
+        lines.forEach((l) => {
+          if (/^(CAMA\s*\d{3}|\(ONCOLOG|EDAD:|SC:|DX:|M[ÉE]D:|ING:)/i.test(l)) left.push(l);
+          else if (left.length === 1 && !/\([^)]*(?:MG|MCG|UI|AÑOS)\)/i.test(l) && !/\d{2}-[A-Z]{3}-\d{2}/i.test(l)) left.push(l);
+          else right.push(l);
+        });
+        const meta = parseKardexLeftLines(left);
+        const r = parseKardexRightLines(right);
+        return { ...meta, chemo: r.chemo, meds: [], observations: r.observations, pendings: r.pendings };
+      });
+      setImportStatus("ANÁLISIS COMPLETADO: " + parsed.length + " PACIENTES.");
+      renderImportPreview(parsed);
+    });
+
+    el.btnSelectAllImport.addEventListener("click", () => el.importPreviewList.querySelectorAll(".import-check").forEach((c) => c.checked = true));
+    el.btnUnselectAllImport.addEventListener("click", () => el.importPreviewList.querySelectorAll(".import-check").forEach((c) => c.checked = false));
+
+    el.btnApplyImport.addEventListener("click", async () => {
+      const checks = Array.from(el.importPreviewList.querySelectorAll(".import-check:checked"));
+      let count = 0;
+      for (const chk of checks) {
+        const item = pendingImportPatients[parseInt(chk.dataset.idx, 10)];
+        if (!item) continue;
+        const existing = findMatchingPatient(item);
+        if (existing) {
+          const exMeds = existing.meds || [];
+          const newMeds = (item.meds || []).filter((nm) => !exMeds.some((em) => toUpper(em.text) === toUpper(nm.text)));
+          const mergedChemo = item.chemo && item.chemo.length ? item.chemo : (existing.chemo || []);
+          const mergedObs = Array.from(new Set([existing.observations, item.observations].filter(Boolean))).join(" | ");
+          const exPend = existing.pendings || [];
+          const newPend = (item.pendings || []).filter((np) => !exPend.some((ep) => toUpper(ep.text) === toUpper(np.text)));
+          await upsertPatient({
+            ...existing,
+            bed: item.bed || existing.bed,
+            age: item.age || existing.age,
+            sc: item.sc || existing.sc,
+            diagnosis: item.diagnosis || existing.diagnosis,
+            doctor: item.doctor || existing.doctor,
+            admission: item.admission || existing.admission,
+            chemo: mergedChemo,
+            meds: [...exMeds, ...newMeds],
+            observations: mergedObs,
+            pendings: [...newPend, ...exPend]
+          });
+        } else {
+          await upsertPatient({
+            ...item,
+            id: "ONC-" + (item.bed || Date.now()) + "-" + Math.floor(Math.random() * 999),
+            notes: item.notes || []
+          });
+        }
+        count++;
+      }
+      el.importModal.classList.add("hidden");
+      showToast(count + " PACIENTES ACTUALIZADOS", "SUCCESS");
+    });
+
+    document.querySelectorAll(".import-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.importTab;
+        document.querySelectorAll(".import-tab-btn").forEach((b) => {
+          b.className = "import-tab-btn btn-touch px-3.5 rounded-xl text-xs font-black " +
+            (b.dataset.importTab === t ? "bg-purple-600 text-white" : "bg-slate-100 text-slate-700");
+        });
+        document.getElementById("tabPdf").classList.toggle("hidden", t !== "pdf");
+        document.getElementById("tabDocx").classList.toggle("hidden", t !== "docx");
+        document.getElementById("tabJson").classList.toggle("hidden", t !== "json");
+        document.getElementById("tabText").classList.toggle("hidden", t !== "text");
+      });
+    });
+
+    // =========================================================================
+    // EVENTOS GENERALES DE NAVEGACIÓN Y ACCIONES DEL MENÚ
+    // =========================================================================
+    document.querySelectorAll(".qf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        showingPendingView = false;
+        quickFilter = btn.dataset.quickFilter;
+        renderAll();
+      });
+    });
+
+    el.btnTogglePendingView.addEventListener("click", () => {
+      showingPendingView = !showingPendingView;
+      renderAll();
+    });
+    el.btnClosePendingView.addEventListener("click", () => {
+      showingPendingView = false;
+      renderAll();
+    });
+
+    el.addGlobalPendingForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pid = el.globalPendingPatientSelect.value;
+      const txt = toUpper(el.globalPendingInput.value);
+      if (!pid || !txt) return;
+      const pat = patients.find((x) => x.id === pid);
+      if (!pat) return;
+      const pendings = [{ id: "P-" + Date.now(), text: txt, done: false }, ...(pat.pendings || [])];
+      await patchPatient(pid, { pendings });
+      el.globalPendingInput.value = "";
+      showToast("PENDIENTE AGREGADO A CAMA " + pat.bed, "SUCCESS");
+    });
+
+    el.btnBackToList.addEventListener("click", () => {
+      mobileDetailOpen = false;
+      updateMobilePaneVisibility();
+    });
+    window.addEventListener("resize", updateMobilePaneVisibility);
+
+    el.searchInput.addEventListener("input", () => {
+      el.btnClearSearch.classList.toggle("hidden", !el.searchInput.value);
+      renderAll();
+    });
+    el.btnClearSearch.addEventListener("click", () => {
+      el.searchInput.value = "";
+      el.btnClearSearch.classList.add("hidden");
+      renderAll();
+    });
+
+    // Botones dentro del Drawer Menú
+    el.btnOpenImport.addEventListener("click", () => {
+      closeMenuDrawer();
+      el.importStatus.classList.add("hidden");
+      el.importPreviewSection.classList.add("hidden");
+      el.importModal.classList.remove("hidden");
+    });
+    el.btnCloseImport.addEventListener("click", () => el.importModal.classList.add("hidden"));
+    el.btnCancelImport.addEventListener("click", () => el.importModal.classList.add("hidden"));
+
+    el.btnNewPatient.addEventListener("click", () => {
+      closeMenuDrawer();
+      openPatientModal(null);
+    });
+    el.btnClosePatientModal.addEventListener("click", () => el.patientModal.classList.add("hidden"));
+    el.btnCancelPatient.addEventListener("click", () => el.patientModal.classList.add("hidden"));
+
+    el.btnResetAll.addEventListener("click", () => {
+      closeMenuDrawer();
+      openConfirm("REINICIAR TODO", "¿BORRAR TODAS LAS CAMAS EN LOCALSTORAGE Y FIREBASE?", resetAllData);
+    });
+
+    el.btnExportJson.addEventListener("click", () => {
+      closeMenuDrawer();
+      const payload = { exportadoEl: formatDateTime(new Date()), servicio: "ONCOLOGÍA", pacientes: patients };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "PASE_VISITA_ONCOLOGIA_" + getTodayStr() + ".json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("RESPALDO JSON EXPORTADO", "SUCCESS");
+    });
+
+    el.btnOpenConfig.addEventListener("click", () => {
+      closeMenuDrawer();
+      const saved = localStorage.getItem(CONFIG_KEY);
+      if (saved) el.firebaseConfigInput.value = saved;
+      el.configModal.classList.remove("hidden");
+    });
+    el.btnCloseConfig.addEventListener("click", () => el.configModal.classList.add("hidden"));
+    el.btnCancelConfig.addEventListener("click", () => el.configModal.classList.add("hidden"));
+    el.btnUseLocalMode.addEventListener("click", async () => {
+      await disconnectFirebase();
+      localStorage.removeItem(CONFIG_KEY);
+      el.configModal.classList.add("hidden");
+      showToast("MODO LOCAL ACTIVADO", "INFO");
+    });
+    el.configForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const ok = await connectFirebase(JSON.parse(el.firebaseConfigInput.value));
+        if (ok) el.configModal.classList.add("hidden");
+      } catch {
+        showToast("JSON INVÁLIDO", "ERROR");
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeMenuDrawer();
+        el.doseModal.classList.add("hidden");
+        el.patientModal.classList.add("hidden");
+        el.importModal.classList.add("hidden");
+        el.configModal.classList.add("hidden");
+        el.confirmModal.classList.add("hidden");
+      }
+    });
+
+    function updateClock() {
+      el.todayHeaderBadge.textContent = getTodayStr();
+      el.drawerClock.textContent = formatDateTime(new Date());
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    // Arranque
+    const savedCfg = localStorage.getItem(CONFIG_KEY);
+    if (savedCfg) {
+      try { connectFirebase(JSON.parse(savedCfg)); } catch { renderAll(); }
+    } else {
+      renderAll();
+    }
+  </script>
+</body>
+</html>
